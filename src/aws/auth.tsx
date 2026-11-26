@@ -7,10 +7,11 @@ import {
   type ReactNode,
 } from 'react'
 import { EMAIL_ADMIN_MESTRE, normalizarEmail } from './constants'
-import { iniciarSyncAutomatico, sincronizar } from './sync'
+import { cancelarSyncAgendado, iniciarSyncAutomatico, sincronizar } from './sync'
 import { getAuthProvider, authMode } from './authProvider'
 import { getCloudAdapter, nuvemAtiva } from './adapters'
-import { definirEmpresaAtiva } from '../db/tenant'
+import { definirEmpresaAtiva, garantirEmpresaOffline } from '../db/tenant'
+import { limparDadosLocais } from '../db/db'
 import { sincronizarEmpresaParaLocal } from './empresas'
 
 export type Papel = 'admin_empresa' | 'operador'
@@ -86,6 +87,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const reavaliar = useCallback(async () => {
     const provider = getAuthProvider()
     if (!provider) {
+      // Modo offline puro: garante empresa local ativa no Dexie.
+      const empresaOfflineId = await garantirEmpresaOffline()
+      setEmpresaId(empresaOfflineId)
       setSituacao('offline')
       return
     }
@@ -149,9 +153,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const sair = useCallback(async () => {
+    cancelarSyncAgendado()
     const provider = getAuthProvider()
     if (provider) await provider.sair()
     definirEmpresaAtiva(null)
+    // Limpa o IndexedDB local para não vazar dados entre empresas no mesmo navegador.
+    await limparDadosLocais().catch(() => {})
     setSituacao(authMode() === 'off' ? 'offline' : 'deslogado')
     setEmail(null)
     setPapel(null)

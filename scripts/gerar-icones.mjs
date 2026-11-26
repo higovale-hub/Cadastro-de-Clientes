@@ -8,11 +8,17 @@ import { fileURLToPath } from 'node:url'
 const dir = dirname(fileURLToPath(import.meta.url))
 const publicDir = join(dir, '..', 'public')
 
-// Ícone: fundo azul arredondado + silhueta de pessoa (igual ao favicon).
+// Ícone: fundo verde esmeralda arredondado com gradiente + silhueta (igual ao favicon).
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" rx="96" fill="#1e6feb"/>
-  <circle cx="256" cy="196" r="86" fill="#fff"/>
-  <path d="M96 430c0-86 72-142 160-142s160 56 160 142z" fill="#fff"/>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#065f46"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="128" fill="url(#bg)"/>
+  <circle cx="256" cy="192" r="84" fill="#fff"/>
+  <path d="M104 424c0-84 68-136 152-136s152 52 152 136z" fill="#fff"/>
 </svg>`
 
 async function gerar(tamanho, nome) {

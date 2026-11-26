@@ -6,6 +6,8 @@ import {
   PutCommand,
   DeleteCommand,
   QueryCommand,
+  type QueryCommandOutput,
+  GetCommand,
 } from '@aws-sdk/lib-dynamodb'
 import { DYNAMO_CREDENCIAIS, DYNAMO_ENDPOINT, DYNAMO_REGION, TABELAS } from './dynamoConfig'
 import type {
@@ -37,12 +39,21 @@ export class DynamoLocalAdapter implements CloudAdapter {
     })
   }
 
-  private async scanTudo<T>(tabela: string): Promise<T[]> {
+  private async scanTudo<T>(tabela: string, empresaId?: string): Promise<T[]> {
     const itens: T[] = []
     let ExclusiveStartKey: Record<string, unknown> | undefined = undefined
     do {
       const res: ScanCommandOutput = await this.doc.send(
-        new ScanCommand({ TableName: tabela, ExclusiveStartKey }),
+        new ScanCommand({
+          TableName: tabela,
+          ExclusiveStartKey,
+          ...(empresaId
+            ? {
+                FilterExpression: 'empresaId = :emp',
+                ExpressionAttributeValues: { ':emp': empresaId },
+              }
+            : {}),
+        }),
       )
       itens.push(...((res.Items ?? []) as T[]))
       ExclusiveStartKey = res.LastEvaluatedKey
@@ -50,25 +61,52 @@ export class DynamoLocalAdapter implements CloudAdapter {
     return itens
   }
 
+  // Quando empresaId é informado, prefere QueryCommand no GSI "empresaId-index".
+  // Se a tabela local ainda não possuir esse índice (instância antiga), faz
+  // fallback transparente para ScanCommand filtrado.
+  private async listarPorEmpresa<T>(tabela: string, empresaId?: string): Promise<T[]> {
+    if (!empresaId) return this.scanTudo<T>(tabela)
+    try {
+      const itens: T[] = []
+      let ExclusiveStartKey: Record<string, unknown> | undefined = undefined
+      do {
+        const res: QueryCommandOutput = await this.doc.send(
+          new QueryCommand({
+            TableName: tabela,
+            IndexName: 'empresaId-index',
+            KeyConditionExpression: 'empresaId = :emp',
+            ExpressionAttributeValues: { ':emp': empresaId },
+            ExclusiveStartKey,
+          }),
+        )
+        itens.push(...((res.Items ?? []) as T[]))
+        ExclusiveStartKey = res.LastEvaluatedKey
+      } while (ExclusiveStartKey)
+      return itens
+    } catch {
+      return this.scanTudo<T>(tabela, empresaId)
+    }
+  }
+
   private async put(tabela: string, item: Record<string, unknown>): Promise<void> {
     await this.doc.send(new PutCommand({ TableName: tabela, Item: item }))
   }
 
   // ---- Listagens ----
-  listarClientes(): Promise<ClienteRemoto[]> {
-    return this.scanTudo<ClienteRemoto>(TABELAS.Cliente)
+  listarClientes(empresaId?: string): Promise<ClienteRemoto[]> {
+    return this.listarPorEmpresa<ClienteRemoto>(TABELAS.Cliente, empresaId)
   }
-  listarDividas(): Promise<DividaRemota[]> {
-    return this.scanTudo<DividaRemota>(TABELAS.Divida)
+  listarDividas(empresaId?: string): Promise<DividaRemota[]> {
+    return this.listarPorEmpresa<DividaRemota>(TABELAS.Divida, empresaId)
   }
-  listarParcelas(): Promise<ParcelaRemota[]> {
-    return this.scanTudo<ParcelaRemota>(TABELAS.Parcela)
+  listarParcelas(empresaId?: string): Promise<ParcelaRemota[]> {
+    return this.listarPorEmpresa<ParcelaRemota>(TABELAS.Parcela, empresaId)
   }
-  listarPagamentos(): Promise<PagamentoRemoto[]> {
-    return this.scanTudo<PagamentoRemoto>(TABELAS.Pagamento)
+  listarPagamentos(empresaId?: string): Promise<PagamentoRemoto[]> {
+    return this.listarPorEmpresa<PagamentoRemoto>(TABELAS.Pagamento, empresaId)
   }
-  listarUsuariosAutorizados(): Promise<UsuarioAutorizadoRemoto[]> {
-    return this.scanTudo<UsuarioAutorizadoRemoto>(TABELAS.UsuarioAutorizado)
+  listarUsuariosAutorizados(empresaId?: string): Promise<UsuarioAutorizadoRemoto[]> {
+    return this.listarPorEmpresa<UsuarioAutorizadoRemoto>(TABELAS.UsuarioAutorizado, empresaId)
   }
 
   // ---- Upserts (PutCommand já é upsert no DynamoDB) ----
@@ -81,26 +119,36 @@ export class DynamoLocalAdapter implements CloudAdapter {
   async salvarParcela(item: ParcelaRemota): Promise<void> {
     await this.put(TABELAS.Parcela, { ...item })
   }
+  async deletarParcela(id: string): Promise<void> {
+    await this.doc.send(new DeleteCommand({ TableName: TABELAS.Parcela, Key: { id } }))
+  }
   async criarPagamento(item: PagamentoRemoto): Promise<void> {
     // Pagamento é imutável; Put idempotente pela chave id.
     await this.put(TABELAS.Pagamento, { ...item })
   }
 
   // ---- Empresas / créditos ----
+  async obterEmpresa(id: string): Promise<EmpresaRemota | null> {
+    const res = await this.doc.send(new GetCommand({ TableName: TABELAS.Empresa, Key: { id } }))
+    return (res.Item as EmpresaRemota | undefined) ?? null
+  }
   listarEmpresas(): Promise<EmpresaRemota[]> {
     return this.scanTudo<EmpresaRemota>(TABELAS.Empresa)
   }
   async salvarEmpresa(item: EmpresaRemota): Promise<void> {
     await this.put(TABELAS.Empresa, { ...item })
   }
-  listarRecargas(): Promise<RecargaRemota[]> {
-    return this.scanTudo<RecargaRemota>(TABELAS.Recarga)
+  async removerEmpresa(id: string): Promise<void> {
+    await this.doc.send(new DeleteCommand({ TableName: TABELAS.Empresa, Key: { id } }))
+  }
+  listarRecargas(empresaId?: string): Promise<RecargaRemota[]> {
+    return this.listarPorEmpresa<RecargaRemota>(TABELAS.Recarga, empresaId)
   }
   async criarRecarga(item: RecargaRemota): Promise<void> {
     await this.put(TABELAS.Recarga, { ...item })
   }
-  listarConsumos(): Promise<ConsumoCreditoRemoto[]> {
-    return this.scanTudo<ConsumoCreditoRemoto>(TABELAS.ConsumoCredito)
+  listarConsumos(empresaId?: string): Promise<ConsumoCreditoRemoto[]> {
+    return this.listarPorEmpresa<ConsumoCreditoRemoto>(TABELAS.ConsumoCredito, empresaId)
   }
   async criarConsumo(item: ConsumoCreditoRemoto): Promise<void> {
     await this.put(TABELAS.ConsumoCredito, { ...item })

@@ -8,6 +8,7 @@ import type {
   Recarga,
   ConsumoCredito,
   UsuarioAutorizado,
+  DelecaoPendente,
 } from './types'
 
 // Metadados de sincronização (chave/valor), ex.: carimbo do último pull.
@@ -30,6 +31,8 @@ export class AppDatabase extends Dexie {
   recargas!: Table<Recarga, string>
   consumos!: Table<ConsumoCredito, string>
   usuarios!: Table<UsuarioAutorizado, string>
+  // Tombstones de registros removidos localmente que precisam ser deletados na nuvem
+  delecoesPendentes!: Table<DelecaoPendente, string>
 
   constructor() {
     super('controle-de-clientes')
@@ -50,21 +53,66 @@ export class AppDatabase extends Dexie {
     })
     // Versão 3: multi-tenant. Adiciona empresaId aos índices das entidades
     // de negócio e cria as tabelas empresas/recargas/consumos/usuarios.
-    // Dexie migra sem apagar os dados existentes (registros antigos ficam
-    // sem empresaId; a migração abaixo os associa, se necessário).
-    this.version(3)
-      .stores({
-        clientes: 'id, empresaId, nomeBusca, documentoBusca, atualizadoEm, syncStatus',
-        dividas: 'id, empresaId, clienteId, status, atualizadoEm, syncStatus',
-        parcelas: 'id, empresaId, dividaId, clienteId, status, vencimento, syncStatus',
-        pagamentos: 'id, empresaId, parcelaId, dividaId, clienteId, syncStatus',
-        syncMeta: 'chave',
-        empresas: 'id, documentoBusca, atualizadoEm, syncStatus',
-        recargas: 'id, empresaId, criadoEm, syncStatus',
-        consumos: 'id, empresaId, criadoEm, syncStatus',
-        usuarios: 'id, empresaId, email, syncStatus',
-      })
+    this.version(3).stores({
+      clientes: 'id, empresaId, nomeBusca, documentoBusca, atualizadoEm, syncStatus',
+      dividas: 'id, empresaId, clienteId, status, atualizadoEm, syncStatus',
+      parcelas: 'id, empresaId, dividaId, clienteId, status, vencimento, syncStatus',
+      pagamentos: 'id, empresaId, parcelaId, dividaId, clienteId, syncStatus',
+      syncMeta: 'chave',
+      empresas: 'id, documentoBusca, atualizadoEm, syncStatus',
+      recargas: 'id, empresaId, criadoEm, syncStatus',
+      consumos: 'id, empresaId, criadoEm, syncStatus',
+      usuarios: 'id, empresaId, email, syncStatus',
+    })
+    // Versão 4: adiciona fila de deleções pendentes (tombstones) para propagar
+    // remoções de parcelas editadas sem ressuscitá-las no pull.
+    this.version(4).stores({
+      clientes: 'id, empresaId, nomeBusca, documentoBusca, atualizadoEm, syncStatus',
+      dividas: 'id, empresaId, clienteId, status, atualizadoEm, syncStatus',
+      parcelas: 'id, empresaId, dividaId, clienteId, status, vencimento, syncStatus',
+      pagamentos: 'id, empresaId, parcelaId, dividaId, clienteId, syncStatus',
+      syncMeta: 'chave',
+      empresas: 'id, documentoBusca, atualizadoEm, syncStatus',
+      recargas: 'id, empresaId, criadoEm, syncStatus',
+      consumos: 'id, empresaId, criadoEm, syncStatus',
+      usuarios: 'id, empresaId, email, syncStatus',
+      delecoesPendentes: 'id, tabela, empresaId, criadoEm',
+    })
   }
 }
 
 export const db = new AppDatabase()
+
+// Limpa todas as tabelas locais (usado no logout para evitar vazamento de
+// dados entre empresas no mesmo navegador/dispositivo).
+export async function limparDadosLocais(): Promise<void> {
+  await db.transaction(
+    'rw',
+    [
+      db.clientes,
+      db.dividas,
+      db.parcelas,
+      db.pagamentos,
+      db.syncMeta,
+      db.empresas,
+      db.recargas,
+      db.consumos,
+      db.usuarios,
+      db.delecoesPendentes,
+    ],
+    async () => {
+      await Promise.all([
+        db.clientes.clear(),
+        db.dividas.clear(),
+        db.parcelas.clear(),
+        db.pagamentos.clear(),
+        db.syncMeta.clear(),
+        db.empresas.clear(),
+        db.recargas.clear(),
+        db.consumos.clear(),
+        db.usuarios.clear(),
+        db.delecoesPendentes.clear(),
+      ])
+    },
+  )
+}

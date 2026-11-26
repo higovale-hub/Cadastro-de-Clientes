@@ -58,3 +58,34 @@ describe('rotuloTipoDocumento', () => {
     expect(rotuloTipoDocumento('12345678000199')).toBe('CNPJ')
   })
 })
+
+describe('mascararMoedaBRL, formatarNumeroMoedaInput e parseMoedaBRL', () => {
+  it('formata digitação progressiva como moeda brasileira', async () => {
+    const { mascararMoedaBRL } = await import('../src/domain/mascaras')
+    expect(mascararMoedaBRL('')).toBe('')
+    expect(mascararMoedaBRL('5')).toBe('0,05')
+    expect(mascararMoedaBRL('50')).toBe('0,50')
+    expect(mascararMoedaBRL('10000')).toBe('100,00')
+    expect(mascararMoedaBRL('123456')).toBe('1.234,56')
+    expect(mascararMoedaBRL('R$ 1.234,56abc')).toBe('1.234,56')
+  })
+
+  it('formata valor numérico para preenchimento inicial de input', async () => {
+    const { formatarNumeroMoedaInput } = await import('../src/domain/mascaras')
+    expect(formatarNumeroMoedaInput(0)).toBe('0,00')
+    expect(formatarNumeroMoedaInput(200)).toBe('200,00')
+    expect(formatarNumeroMoedaInput(1234.5)).toBe('1.234,50')
+    expect(formatarNumeroMoedaInput(-10)).toBe('')
+  })
+
+  it('converte textos monetários variados em número de reais', async () => {
+    const { parseMoedaBRL } = await import('../src/domain/mascaras')
+    expect(parseMoedaBRL('100,00')).toBe(100)
+    expect(parseMoedaBRL('1.234,56')).toBe(1234.56)
+    expect(parseMoedaBRL('R$ 50,25')).toBe(50.25)
+    expect(parseMoedaBRL('0,00')).toBe(0)
+    expect(parseMoedaBRL('99.90')).toBe(99.9)
+    expect(Number.isNaN(parseMoedaBRL(''))).toBe(true)
+    expect(Number.isNaN(parseMoedaBRL('abc'))).toBe(true)
+  })
+})

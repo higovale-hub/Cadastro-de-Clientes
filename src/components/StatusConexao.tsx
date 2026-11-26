@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
+import { PopoverInfo } from './PopoverInfo'
 
-// Indicador de conexão. Na Fase 1 apenas reflete online/offline do
-// navegador; na Fase 2 mostrará também pendências de sincronização.
+// Indicador de conexão. Reflete online/offline do navegador com detalhes em popover.
 export function StatusConexao() {
   const [online, setOnline] = useState<boolean>(navigator.onLine)
 
@@ -17,24 +17,26 @@ export function StatusConexao() {
   }, [])
 
   return (
-    <span className="com-tooltip" tabIndex={0}>
-      <span className={`status-conexao ${online ? 'online' : ''}`}>
-        <span className="ponto" />
-        {online ? 'Online' : 'Offline'}
+    <PopoverInfo
+      classeGatilho={`status-conexao ${online ? 'online' : ''}`.trim()}
+      rotuloGatilho={`Conexão: ${online ? 'Online' : 'Offline'}`}
+      gatilho={
+        <>
+          <span className="ponto" />
+          <span className="status-texto">{online ? 'Online' : 'Offline'}</span>
+        </>
+      }
+    >
+      <span className="tooltip-titulo">Conexão</span>
+      <span className="tooltip-linha">
+        <span>Estado</span>
+        <strong>{online ? 'Online' : 'Offline'}</strong>
       </span>
-
-      <span className="tooltip-box" role="tooltip">
-        <span className="tooltip-titulo">Conexão</span>
-        <span className="tooltip-linha">
-          <span>Estado</span>
-          <strong>{online ? 'Online' : 'Offline'}</strong>
-        </span>
-        <span className="tooltip-nota">
-          {online
-            ? 'Você está conectado à internet.'
-            : 'Sem internet. O app continua funcionando e os dados ficam salvos no dispositivo.'}
-        </span>
+      <span className="tooltip-nota">
+        {online
+          ? 'Você está conectado à internet.'
+          : 'Sem internet. O app continua funcionando e os dados ficam salvos no dispositivo.'}
       </span>
-    </span>
+    </PopoverInfo>
   )
 }

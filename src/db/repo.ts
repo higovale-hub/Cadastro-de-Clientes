@@ -1,5 +1,5 @@
 import { db } from './db'
-import type { Cliente, Divida, Parcela, Pagamento, ConsumoCredito } from './types'
+import type { Cliente, Divida, Parcela, Pagamento, ConsumoCredito, DelecaoPendente } from './types'
 import { normalizarTexto, apenasDigitos, pontuarNome } from '../domain/text'
 import {
   gerarParcelas,
@@ -14,6 +14,7 @@ import {
 import { reaisToCentavos, centavosToReais } from '../domain/money'
 import { todayISO } from '../domain/dates'
 import { exigirEmpresaAtiva } from './tenant'
+import { agendarSync } from '../aws/sync'
 
 function novoId(): string {
   // crypto.randomUUID está disponível em navegadores modernos.
@@ -76,7 +77,8 @@ export async function criarCliente(dados: DadosCliente): Promise<Cliente> {
 
     await db.clientes.add(cliente)
 
-    // Debita o crédito e registra o consumo (base do relatório).
+    // Debita o crédito localmente e registra o consumo imutável (base da
+    // reconciliação de saldo no sync e do relatório por período).
     await db.empresas.update(empresaId, {
       saldoCreditos: empresa.saldoCreditos - CREDITOS_POR_CLIENTE,
       atualizadoEm: agora,
@@ -94,10 +96,17 @@ export async function criarCliente(dados: DadosCliente): Promise<Cliente> {
     await db.consumos.add(consumo)
   })
 
+  agendarSync()
   return cliente
 }
 
 export async function atualizarCliente(id: string, dados: DadosCliente): Promise<void> {
+  const empresaId = exigirEmpresaAtiva()
+  const existente = await db.clientes.get(id)
+  if (!existente || existente.empresaId !== empresaId) {
+    throw new Error('Cliente não encontrado.')
+  }
+
   const documento = dados.documento?.trim() || undefined
   await db.clientes.update(id, {
     nomeCompleto: dados.nomeCompleto.trim(),
@@ -110,10 +119,14 @@ export async function atualizarCliente(id: string, dados: DadosCliente): Promise
     atualizadoEm: agoraISO(),
     syncStatus: 'local',
   })
+
+  agendarSync()
 }
 
 export async function obterCliente(id: string): Promise<Cliente | undefined> {
-  return db.clientes.get(id)
+  const empresaId = exigirEmpresaAtiva()
+  const cliente = await db.clientes.get(id)
+  return cliente && cliente.empresaId === empresaId ? cliente : undefined
 }
 
 // ---------- Busca (escopada na empresa ativa) ----------
@@ -159,6 +172,11 @@ export interface DadosDivida {
 
 export async function criarDivida(clienteId: string, dados: DadosDivida): Promise<Divida> {
   const empresaId = exigirEmpresaAtiva()
+  const cliente = await db.clientes.get(clienteId)
+  if (!cliente || cliente.empresaId !== empresaId) {
+    throw new Error('Cliente não encontrado.')
+  }
+
   const agora = agoraISO()
   const divida: Divida = {
     id: novoId(),
@@ -200,28 +218,45 @@ export async function criarDivida(clienteId: string, dados: DadosDivida): Promis
     await db.parcelas.bulkAdd(parcelas)
   })
 
+  agendarSync()
   return divida
 }
 
 export async function listarDividasDoCliente(clienteId: string): Promise<Divida[]> {
-  return db.dividas.where('clienteId').equals(clienteId).toArray()
+  const empresaId = exigirEmpresaAtiva()
+  return db.dividas
+    .where('clienteId')
+    .equals(clienteId)
+    .filter((d) => d.empresaId === empresaId)
+    .toArray()
 }
 
 export async function listarParcelasDaDivida(dividaId: string): Promise<Parcela[]> {
-  const parcelas = await db.parcelas.where('dividaId').equals(dividaId).toArray()
+  const empresaId = exigirEmpresaAtiva()
+  const parcelas = await db.parcelas
+    .where('dividaId')
+    .equals(dividaId)
+    .filter((p) => p.empresaId === empresaId)
+    .toArray()
   return parcelas.sort((a, b) => a.numero - b.numero)
 }
 
 export async function listarParcelasDoCliente(clienteId: string): Promise<Parcela[]> {
-  return db.parcelas.where('clienteId').equals(clienteId).toArray()
+  const empresaId = exigirEmpresaAtiva()
+  return db.parcelas
+    .where('clienteId')
+    .equals(clienteId)
+    .filter((p) => p.empresaId === empresaId)
+    .toArray()
 }
 
 // ---------- Baixa de parcela / dívida ----------
 
 export async function baixarParcela(parcelaId: string, dataPagamentoISO?: string): Promise<void> {
+  const empresaId = exigirEmpresaAtiva()
   await db.transaction('rw', db.parcelas, db.dividas, db.pagamentos, async () => {
     const parcela = await db.parcelas.get(parcelaId)
-    if (!parcela || parcela.status === 'paga') return
+    if (!parcela || parcela.empresaId !== empresaId || parcela.status === 'paga') return
 
     const dataPagamento = dataPagamentoISO ?? agoraISO()
     await db.parcelas.update(parcelaId, {
@@ -245,14 +280,20 @@ export async function baixarParcela(parcelaId: string, dataPagamentoISO?: string
 
     await atualizarStatusDividaSePaga(parcela.dividaId)
   })
+
+  agendarSync()
 }
 
 export async function baixarDividaInteira(dividaId: string, dataPagamentoISO?: string): Promise<void> {
+  const empresaId = exigirEmpresaAtiva()
   await db.transaction('rw', db.parcelas, db.dividas, db.pagamentos, async () => {
+    const divida = await db.dividas.get(dividaId)
+    if (!divida || divida.empresaId !== empresaId) return
+
     const abertas = await db.parcelas
       .where('dividaId')
       .equals(dividaId)
-      .filter((p) => p.status === 'aberta')
+      .filter((p) => p.empresaId === empresaId && p.status === 'aberta')
       .toArray()
 
     const dataPagamento = dataPagamentoISO ?? agoraISO()
@@ -282,6 +323,8 @@ export async function baixarDividaInteira(dividaId: string, dataPagamentoISO?: s
       syncStatus: 'local',
     })
   })
+
+  agendarSync()
 }
 
 async function atualizarStatusDividaSePaga(dividaId: string): Promise<void> {
@@ -313,18 +356,33 @@ export interface DadosEdicaoDivida {
 
 export async function editarDivida(dividaId: string, dados: DadosEdicaoDivida): Promise<void> {
   const empresaId = exigirEmpresaAtiva()
-  await db.transaction('rw', db.dividas, db.parcelas, async () => {
+  await db.transaction('rw', db.dividas, db.parcelas, db.delecoesPendentes, async () => {
     const divida = await db.dividas.get(dividaId)
-    if (!divida) throw new Error('Dívida não encontrada.')
+    if (!divida || divida.empresaId !== empresaId) throw new Error('Dívida não encontrada.')
 
-    const parcelas = await db.parcelas.where('dividaId').equals(dividaId).toArray()
+    const parcelas = await db.parcelas
+      .where('dividaId')
+      .equals(dividaId)
+      .filter((p) => p.empresaId === empresaId)
+      .toArray()
     const pagas = parcelas.filter((p) => p.status === 'paga')
     const abertas = parcelas.filter((p) => p.status === 'aberta')
 
     const resumo = resumirParaEdicao(parcelas)
     const agora = agoraISO()
 
-    await db.parcelas.bulkDelete(abertas.map((p) => p.id))
+    if (abertas.length > 0) {
+      await db.parcelas.bulkDelete(abertas.map((p) => p.id))
+      // Registra tombstones para que o sync apague as parcelas antigas na nuvem
+      // e o pull não volte a inseri-las localmente.
+      const tombstones: DelecaoPendente[] = abertas.map((p) => ({
+        id: p.id,
+        tabela: 'parcelas',
+        empresaId,
+        criadoEm: agora,
+      }))
+      await db.delecoesPendentes.bulkPut(tombstones)
+    }
 
     const entradas =
       dados.numeroParcelasAbertas > 0
@@ -366,6 +424,8 @@ export async function editarDivida(dividaId: string, dados: DadosEdicaoDivida): 
       syncStatus: 'local',
     })
   })
+
+  agendarSync()
 }
 
 // ---------- Lista de clientes (ordenada, escopada na empresa ativa) ----------

@@ -1,5 +1,6 @@
 import { getCloudAdapter } from './adapters'
 import { normalizarEmail } from './constants'
+import { validarEmail } from '../domain/validacoes'
 import type { Papel } from './auth'
 
 export interface UsuarioAutorizado {
@@ -20,7 +21,7 @@ function novoId(): string {
 export async function listarUsuariosDaEmpresa(empresaId: string): Promise<UsuarioAutorizado[]> {
   const adapter = await getCloudAdapter()
   if (!adapter) throw new Error('Nuvem não disponível.')
-  const itens = await adapter.listarUsuariosAutorizados()
+  const itens = await adapter.listarUsuariosAutorizados(empresaId)
   return itens
     .filter((u) => u.empresaId === empresaId)
     .map((u) => ({
@@ -44,9 +45,11 @@ export async function autorizarUsuario(params: {
   papel: Papel
   criadoPor?: string
 }): Promise<void> {
+  const email = normalizarEmail(params.email)
+  if (!validarEmail(email)) throw new Error('Informe um e-mail válido.')
+
   const adapter = await getCloudAdapter()
   if (!adapter) throw new Error('Nuvem não disponível.')
-  const email = normalizarEmail(params.email)
 
   const existente = await adapter.buscarUsuarioPorEmail(email)
   if (existente) throw new Error('Este e-mail já está vinculado a uma empresa.')

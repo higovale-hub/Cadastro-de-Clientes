@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { Navigate } from 'react-router-dom'
 import { Header } from '../components/Header'
 import { Toast } from '../components/Toast'
+import { ModalConfirmacao } from '../components/ModalConfirmacao'
 import { useAuth, type Papel } from '../aws/auth'
 import { validarEmail } from '../domain/validacoes'
 import {
@@ -22,6 +23,8 @@ export function UsuariosEmpresa() {
   const [erro, setErro] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
+  const [usuarioParaRemover, setUsuarioParaRemover] = useState<UsuarioAutorizado | null>(null)
+  const [removendo, setRemovendo] = useState(false)
 
   const carregar = useCallback(async () => {
     if (!empresaId) return
@@ -82,19 +85,27 @@ export function UsuariosEmpresa() {
     }
   }
 
-  async function remover(u: UsuarioAutorizado) {
+  function solicitarRemocao(u: UsuarioAutorizado) {
     // Não permite remover a si mesmo (evita a empresa ficar sem admin por engano).
     if (u.email === emailAtual) {
       setErro('Você não pode remover o seu próprio acesso.')
       return
     }
-    if (!window.confirm(`Remover o acesso de ${u.email}?`)) return
+    setUsuarioParaRemover(u)
+  }
+
+  async function confirmarRemocao() {
+    if (!usuarioParaRemover) return
+    setRemovendo(true)
     try {
-      await removerUsuario(u.id)
+      await removerUsuario(usuarioParaRemover.id)
+      setUsuarioParaRemover(null)
       setToast('Acesso removido.')
       await carregar()
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Erro ao remover.')
+    } finally {
+      setRemovendo(false)
     }
   }
 
@@ -103,9 +114,7 @@ export function UsuariosEmpresa() {
       <Header titulo="Usuários da empresa" mostrarVoltar />
       <div className="container">
         <div className="card">
-          <div className="secao-titulo" style={{ marginTop: 0 }}>
-            Autorizar novo usuário
-          </div>
+          <div className="secao-titulo secao-titulo-topo">Autorizar novo usuário</div>
           <div className="form-group">
             <label>
               E-mail (Google) <span className="obrigatorio">*</span>
@@ -142,7 +151,7 @@ export function UsuariosEmpresa() {
 
         {!carregando &&
           usuarios.map((u) => (
-            <div key={u.id} className="lista-item" style={{ cursor: 'default' }}>
+            <div key={u.id} className="lista-item lista-item-estatico">
               <div className="info">
                 <div className="nome">{u.nome ? `${u.nome} · ${u.email}` : u.email}</div>
                 <div className="detalhe">
@@ -151,7 +160,7 @@ export function UsuariosEmpresa() {
                 </div>
               </div>
               {u.email !== emailAtual && (
-                <button className="btn btn-perigo" onClick={() => remover(u)}>
+                <button className="btn btn-perigo" onClick={() => solicitarRemocao(u)}>
                   Remover
                 </button>
               )}
@@ -163,6 +172,17 @@ export function UsuariosEmpresa() {
         )}
       </div>
       {toast && <Toast mensagem={toast} onFechar={() => setToast(null)} />}
+      {usuarioParaRemover && (
+        <ModalConfirmacao
+          titulo="Remover acesso"
+          mensagem={`Deseja remover o acesso de ${usuarioParaRemover.email}? Esta pessoa não poderá mais entrar no aplicativo desta empresa.`}
+          textoConfirmar="Remover"
+          variante="perigo"
+          carregando={removendo}
+          onCancelar={() => setUsuarioParaRemover(null)}
+          onConfirmar={() => void confirmarRemocao()}
+        />
+      )}
     </>
   )
 }

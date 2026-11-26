@@ -2,6 +2,8 @@ import { useEffect, useState, useCallback } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { Header } from '../components/Header'
 import { Toast } from '../components/Toast'
+import { ModalRecarga } from '../components/ModalRecarga'
+import { Icone } from '../components/Icones'
 import { useAuth } from '../aws/auth'
 import {
   listarEmpresasComResumo,
@@ -20,6 +22,11 @@ export function Backoffice() {
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
+  const [empresaParaRecarregar, setEmpresaParaRecarregar] = useState<{
+    id: string
+    nome: string
+  } | null>(null)
+  const [recarregando, setRecarregando] = useState(false)
 
   const carregar = useCallback(async () => {
     setCarregando(true)
@@ -41,24 +48,24 @@ export function Backoffice() {
     return <Navigate to="/" replace />
   }
 
-  async function recarregar(empresaId: string, nome: string) {
-    const entrada = window.prompt(`Quantos créditos adicionar para "${nome}"?`, '100')
-    if (entrada === null) return
-    const creditos = parseInt(entrada, 10)
-    if (!Number.isInteger(creditos) || creditos <= 0) {
-      setErro('Informe um número de créditos válido.')
-      return
-    }
+  async function confirmarRecarga(creditos: number) {
+    if (!empresaParaRecarregar) return
+    setRecarregando(true)
+    setErro(null)
     try {
       await recarregarCreditos({
-        empresaId,
+        empresaId: empresaParaRecarregar.id,
         creditos,
         valorReais: creditos * PRECO_REFERENCIA_POR_CREDITO,
       })
+      const nome = empresaParaRecarregar.nome
+      setEmpresaParaRecarregar(null)
       setToast(`${creditos} créditos adicionados a ${nome}.`)
       await carregar()
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Erro ao recarregar.')
+    } finally {
+      setRecarregando(false)
     }
   }
 
@@ -71,39 +78,45 @@ export function Backoffice() {
       <Header titulo="Backoffice" />
       <div className="container">
         <div className="card">
-          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+          <div className="resumo-metricas">
             <div>
               <div className="detalhe">Empresas</div>
-              <strong style={{ fontSize: 20 }}>{totalEmpresas}</strong>
+              <strong className="resumo-metrica-valor">{totalEmpresas}</strong>
             </div>
             <div>
               <div className="detalhe">Clientes (total)</div>
-              <strong style={{ fontSize: 20 }}>{totalClientes}</strong>
+              <strong className="resumo-metrica-valor">{totalClientes}</strong>
             </div>
             <div>
               <div className="detalhe">Saldo (total)</div>
-              <strong style={{ fontSize: 20 }}>{totalSaldo} créditos</strong>
+              <strong className="resumo-metrica-valor">{totalSaldo} créditos</strong>
             </div>
           </div>
-          <div className="botoes" style={{ marginTop: 14 }}>
+          <div className="botoes espaco-topo-md">
             <button
               className="btn btn-primario btn-bloco"
               onClick={() => navigate('/backoffice/empresas/nova')}
             >
-              ➕ Criar empresa
+              <Icone nome="adicionar" size={18} />
+              Criar empresa
             </button>
             <button
               className="btn btn-secundario btn-bloco"
               onClick={() => navigate('/backoffice/relatorio')}
             >
-              📄 Relatório (CSV)
+              <Icone nome="relatorio" size={18} />
+              Relatório (CSV)
             </button>
           </div>
         </div>
 
         <div className="secao-titulo">Empresas</div>
 
-        {erro && <div className="form-erro" style={{ marginBottom: 10 }}>{erro}</div>}
+        {erro && (
+          <div className="form-erro espaco-base-sm" role="alert">
+            {erro}
+          </div>
+        )}
         {carregando && <div className="vazio">Carregando...</div>}
         {!carregando && itens.length === 0 && (
           <div className="vazio">Nenhuma empresa cadastrada ainda.</div>
@@ -111,14 +124,22 @@ export function Backoffice() {
 
         {itens.map((item) => (
           <div key={item.empresa.id} className="card">
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-              <div style={{ flex: 1 }}>
+            <div className="card-cabecalho">
+              <div className="card-cabecalho-principal">
                 <strong>{item.empresa.nome}</strong>
                 {item.empresa.documento && (
                   <div className="detalhe">{item.empresa.documento}</div>
                 )}
-                <div className="detalhe">
-                  👥 {item.qtdUsuarios} usuário(s) · 👤 {item.qtdClientes} cliente(s)
+                <div className="detalhe-linha">
+                  <span className="item-linha-icone">
+                    <Icone nome="usuarios" size={14} />
+                    {item.qtdUsuarios} usuário(s)
+                  </span>
+                  <span>·</span>
+                  <span className="item-linha-icone">
+                    <Icone nome="usuario" size={14} />
+                    {item.qtdClientes} cliente(s)
+                  </span>
                 </div>
               </div>
               <div className="valor">
@@ -131,16 +152,27 @@ export function Backoffice() {
               </div>
             </div>
             <button
-              className="btn btn-sucesso btn-bloco"
-              style={{ marginTop: 10 }}
-              onClick={() => recarregar(item.empresa.id, item.empresa.nome)}
+              className="btn btn-sucesso btn-bloco espaco-topo-sm"
+              onClick={() =>
+                setEmpresaParaRecarregar({ id: item.empresa.id, nome: item.empresa.nome })
+              }
             >
-              ➕ Recarregar créditos
+              <Icone nome="adicionar" size={18} />
+              Recarregar créditos
             </button>
           </div>
         ))}
       </div>
       {toast && <Toast mensagem={toast} onFechar={() => setToast(null)} />}
+      {empresaParaRecarregar && (
+        <ModalRecarga
+          nomeEmpresa={empresaParaRecarregar.nome}
+          precoPorCredito={PRECO_REFERENCIA_POR_CREDITO}
+          carregando={recarregando}
+          onCancelar={() => setEmpresaParaRecarregar(null)}
+          onConfirmar={(creditos) => void confirmarRecarga(creditos)}
+        />
+      )}
     </>
   )
 }

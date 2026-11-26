@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Header } from '../components/Header'
+import { Icone } from '../components/Icones'
 import { montarListaClientes } from '../db/repo'
 import { formatBRL } from '../domain/money'
 import { formatBR } from '../domain/dates'
@@ -30,10 +31,10 @@ export function ListaClientes() {
             Nenhum cliente cadastrado ainda.
             <br />
             <button
-              className="btn btn-primario"
-              style={{ marginTop: 12 }}
+              className="btn btn-primario espaco-topo-md"
               onClick={() => navigate('/clientes/novo')}
             >
+              <Icone nome="adicionar" size={18} />
               Cadastrar cliente
             </button>
           </div>
@@ -46,9 +47,12 @@ export function ListaClientes() {
             role="button"
             tabIndex={0}
             onClick={() => navigate(`/clientes/${item.cliente.id}`)}
-            onKeyDown={(e) =>
-              (e.key === 'Enter' || e.key === ' ') && navigate(`/clientes/${item.cliente.id}`)
-            }
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                navigate(`/clientes/${item.cliente.id}`)
+              }
+            }}
           >
             <div className="info">
               <div className="nome">{item.cliente.nomeCompleto}</div>
@@ -69,6 +73,7 @@ export function ListaClientes() {
             <div className="valor">
               {item.totalEmAberto > 0 ? formatBRL(item.totalEmAberto) : '—'}
             </div>
+            <Icone nome="avancar" size={18} className="chevron-item" />
           </div>
         ))}
       </div>

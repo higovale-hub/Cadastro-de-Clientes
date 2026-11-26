@@ -1,5 +1,6 @@
 import { useAuth } from '../aws/auth'
 import { authMode, trocarUsuarioDev } from '../aws/authProvider'
+import { Icone } from '../components/Icones'
 
 // Tela de login. Mostrada quando o usuário está deslogado. No modo dev
 // (simulação) oferece atalhos de login. No modo real, "Entrar com Google".
@@ -19,26 +20,25 @@ export function Login() {
         <h1>Controle de Clientes</h1>
       </header>
       <div className="container">
-        <div className="card" style={{ textAlign: 'center', padding: 28 }}>
-          <div style={{ fontSize: 40 }}>🔐</div>
-          <h2 style={{ marginBottom: 6 }}>Entrar</h2>
+        <div className="card card-centralizado">
+          <div className="card-icone-destaque">
+            <Icone nome="cadeado" size={28} />
+          </div>
+          <h2 className="titulo-card-login">Entrar</h2>
           <p className="detalhe">
             Use sua conta Google para acessar. Se ainda não tiver uma empresa, você poderá criar
             uma após entrar.
           </p>
           <button
-            className="btn btn-primario btn-bloco"
-            style={{ marginTop: 16 }}
+            className="btn btn-primario btn-bloco espaco-topo-md"
             onClick={() => entrarComGoogle()}
           >
             Entrar com Google
           </button>
 
           {dev && (
-            <div style={{ marginTop: 18, borderTop: '1px solid var(--cinza-borda)', paddingTop: 14 }}>
-              <div className="secao-titulo" style={{ marginTop: 0 }}>
-                Modo simulação (dev)
-              </div>
+            <div className="divisoria-topo">
+              <div className="secao-titulo secao-titulo-topo">Modo simulação (dev)</div>
               <div className="menu-grid">
                 <button
                   className="btn btn-secundario btn-bloco"

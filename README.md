@@ -79,10 +79,11 @@ npm run dev           # abre o app já em modo simulação
 ### Testes
 
 ```bash
-npm test        # regras de negócio + integração com o DynamoDB Local
+npm test        # regras de negócio (node) + componentes UI (jsdom) + integração (DynamoDB Local)
 ```
 
-Os testes de integração se auto-pulam se o Docker não estiver no ar.
+- Os testes de domínio, nuvem/sync e integração rodam em `node` (`tests/*.test.ts` e `tests/aws/*.test.ts`); os de integração se auto-pulam se o Docker não estiver no ar.
+- Os testes de componentes e páginas React rodam em `jsdom` com Testing Library (`tests/components/**/*.test.tsx` e `tests/pages/**/*.test.tsx`). Veja convenções em `docs/TESTES_FRONTEND.md` e a arquitetura de nuvem/sync em `docs/ARQUITETURA_BACKEND.md`.
 
 ## Modos de operação (resumo)
 

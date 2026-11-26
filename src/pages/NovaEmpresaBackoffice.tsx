@@ -79,7 +79,7 @@ export function NovaEmpresaBackoffice() {
             <label>
               Documento (CPF/CNPJ)
               {rotuloTipoDocumento(documento) && (
-                <span className="badge badge-quitada" style={{ marginLeft: 8 }}>
+                <span className="badge badge-quitada badge-inline">
                   {rotuloTipoDocumento(documento)}
                 </span>
               )}
@@ -107,41 +107,46 @@ export function NovaEmpresaBackoffice() {
             </div>
           </div>
 
-          <div className="form-group">
+          <div className="form-group form-group-compacto">
             <label>Nome do administrador (opcional)</label>
             <input value={nomeAdmin} onChange={(e) => setNomeAdmin(e.target.value)} />
           </div>
         </div>
 
         <div className="card">
-          <div className="secao-titulo" style={{ marginTop: 0 }}>
-            Créditos iniciais
+          <div className="secao-titulo secao-titulo-topo">Créditos iniciais</div>
+          <div className="pacote-lista">
+            {PACOTES.map((p) => {
+              const ativo = pacoteId === p.id
+              return (
+                <label
+                  key={p.id}
+                  className={`pacote-opcao${ativo ? ' pacote-opcao-ativo' : ''}`}
+                >
+                  <input
+                    type="radio"
+                    name="pacote"
+                    checked={ativo}
+                    onChange={() => setPacoteId(p.id)}
+                  />
+                  <span className="pacote-opcao-info">
+                    <strong>{p.nome}</strong>
+                    <div className="detalhe">
+                      {p.creditos} créditos · {formatBRL(p.precoReais / p.creditos)}/crédito
+                    </div>
+                  </span>
+                  <span className="pacote-opcao-preco">{formatBRL(p.precoReais)}</span>
+                </label>
+              )
+            })}
           </div>
-          {PACOTES.map((p) => (
-            <label
-              key={p.id}
-              className="parcela-linha"
-              style={{ cursor: 'pointer', alignItems: 'center' }}
-            >
-              <input
-                type="radio"
-                name="pacote"
-                checked={pacoteId === p.id}
-                onChange={() => setPacoteId(p.id)}
-                style={{ width: 'auto', marginRight: 8 }}
-              />
-              <span className="p-info">
-                <strong>{p.nome}</strong>
-                <div className="p-venc">
-                  {p.creditos} créditos · {formatBRL(p.precoReais / p.creditos)}/crédito
-                </div>
-              </span>
-              <strong>{formatBRL(p.precoReais)}</strong>
-            </label>
-          ))}
         </div>
 
-        {erro && <div className="form-erro" style={{ marginBottom: 10 }}>{erro}</div>}
+        {erro && (
+          <div className="form-erro espaco-base-sm" role="alert">
+            {erro}
+          </div>
+        )}
 
         <button className="btn btn-primario btn-bloco" onClick={criar} disabled={salvando}>
           {salvando ? 'Criando...' : `Criar empresa com ${pacote.creditos} créditos`}

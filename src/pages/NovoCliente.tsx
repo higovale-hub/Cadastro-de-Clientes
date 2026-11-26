@@ -35,8 +35,8 @@ export function NovoCliente() {
       <Header titulo="Cadastrar cliente" mostrarVoltar />
       <div className="container">
         {erro && (
-          <div className="card" style={{ borderColor: 'var(--vermelho)' }}>
-            <div className="form-erro" style={{ margin: 0 }}>
+          <div className="card card-aviso-erro">
+            <div className="form-erro form-erro-inline" role="alert">
               {erro}
             </div>
           </div>

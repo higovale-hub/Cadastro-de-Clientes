@@ -14,30 +14,97 @@ import type {
 
 // Adapter de produção: fala com o Amplify Data (AppSync + DynamoDB) na nuvem.
 
+interface RespostaGraphQL<T> {
+  data: T
+  errors?: Array<{ message?: string; errorType?: string }> | null
+}
+
+function temErros(errors: RespostaGraphQL<unknown>['errors']): boolean {
+  return Array.isArray(errors) && errors.length > 0
+}
+
+function extrairMensagemErro(
+  errors: RespostaGraphQL<unknown>['errors'],
+  fallback: string,
+): string {
+  if (!Array.isArray(errors) || errors.length === 0) return fallback
+  const mensagens = errors
+    .map((e) => e?.message?.trim())
+    .filter((m): m is string => Boolean(m))
+  return mensagens.length > 0 ? `${fallback}: ${mensagens.join('; ')}` : fallback
+}
+
+// Em entidades imutáveis (Pagamento, Recarga, ConsumoCredito), um retry após
+// queda de rede pode receber erro de item já existente pelo mesmo UUID.
+// Nesses casos a operação é idempotente e não deve travar a fila de sync.
+function ehErroItemJaExiste(errors: RespostaGraphQL<unknown>['errors']): boolean {
+  if (!Array.isArray(errors) || errors.length === 0) return false
+  return errors.every((e) => {
+    const tipo = (e?.errorType ?? '').toLowerCase()
+    const msg = (e?.message ?? '').toLowerCase()
+    return (
+      tipo.includes('conditionalcheckfailed') ||
+      msg.includes('conditionalcheckfailed') ||
+      msg.includes('conditional request failed')
+    )
+  })
+}
+
 async function listarTudo<T>(
   listar: (args: { nextToken?: string | null }) => Promise<{
     data: T[]
     nextToken?: string | null
-    errors?: unknown
+    errors?: Array<{ message?: string; errorType?: string }> | null
   }>,
+  contexto: string,
 ): Promise<T[]> {
   const itens: T[] = []
   let nextToken: string | null | undefined = undefined
   do {
     const res = await listar({ nextToken })
-    if (res.errors) throw new Error('Falha ao listar dados da nuvem.')
+    if (temErros(res.errors)) {
+      throw new Error(extrairMensagemErro(res.errors, contexto))
+    }
     itens.push(...res.data)
     nextToken = res.nextToken
   } while (nextToken)
   return itens
 }
 
+async function upsertComValidacao(
+  atualizar: () => Promise<RespostaGraphQL<unknown>>,
+  criar: () => Promise<RespostaGraphQL<unknown>>,
+  contexto: string,
+): Promise<void> {
+  const upd = await atualizar()
+  if (!temErros(upd.errors)) return
+
+  const crt = await criar()
+  if (temErros(crt.errors)) {
+    throw new Error(extrairMensagemErro(crt.errors, contexto))
+  }
+}
+
+async function criarImutavelComValidacao(
+  criar: () => Promise<RespostaGraphQL<unknown>>,
+  contexto: string,
+): Promise<void> {
+  const res = await criar()
+  if (temErros(res.errors) && !ehErroItemJaExiste(res.errors)) {
+    throw new Error(extrairMensagemErro(res.errors, contexto))
+  }
+}
+
 export class AmplifyAdapter implements CloudAdapter {
   readonly nome = 'amplify'
 
-  async listarClientes(): Promise<ClienteRemoto[]> {
+  async listarClientes(empresaId?: string): Promise<ClienteRemoto[]> {
     const client = getDataClient()
-    const itens = await listarTudo((a) => client.models.Cliente.list(a))
+    const filter = empresaId ? { empresaId: { eq: empresaId } } : undefined
+    const itens = await listarTudo(
+      (a) => client.models.Cliente.list({ ...a, filter }),
+      'Falha ao listar clientes',
+    )
     return itens.map((c) => ({
       id: c.id,
       empresaId: c.empresaId,
@@ -53,9 +120,13 @@ export class AmplifyAdapter implements CloudAdapter {
     }))
   }
 
-  async listarDividas(): Promise<DividaRemota[]> {
+  async listarDividas(empresaId?: string): Promise<DividaRemota[]> {
     const client = getDataClient()
-    const itens = await listarTudo((a) => client.models.Divida.list(a))
+    const filter = empresaId ? { empresaId: { eq: empresaId } } : undefined
+    const itens = await listarTudo(
+      (a) => client.models.Divida.list({ ...a, filter }),
+      'Falha ao listar dívidas',
+    )
     return itens.map((d) => ({
       id: d.id,
       empresaId: d.empresaId,
@@ -71,9 +142,13 @@ export class AmplifyAdapter implements CloudAdapter {
     }))
   }
 
-  async listarParcelas(): Promise<ParcelaRemota[]> {
+  async listarParcelas(empresaId?: string): Promise<ParcelaRemota[]> {
     const client = getDataClient()
-    const itens = await listarTudo((a) => client.models.Parcela.list(a))
+    const filter = empresaId ? { empresaId: { eq: empresaId } } : undefined
+    const itens = await listarTudo(
+      (a) => client.models.Parcela.list({ ...a, filter }),
+      'Falha ao listar parcelas',
+    )
     return itens.map((p) => ({
       id: p.id,
       empresaId: p.empresaId,
@@ -88,9 +163,13 @@ export class AmplifyAdapter implements CloudAdapter {
     }))
   }
 
-  async listarPagamentos(): Promise<PagamentoRemoto[]> {
+  async listarPagamentos(empresaId?: string): Promise<PagamentoRemoto[]> {
     const client = getDataClient()
-    const itens = await listarTudo((a) => client.models.Pagamento.list(a))
+    const filter = empresaId ? { empresaId: { eq: empresaId } } : undefined
+    const itens = await listarTudo(
+      (a) => client.models.Pagamento.list({ ...a, filter }),
+      'Falha ao listar pagamentos',
+    )
     return itens.map((pg) => ({
       id: pg.id,
       empresaId: pg.empresaId,
@@ -104,31 +183,74 @@ export class AmplifyAdapter implements CloudAdapter {
 
   async salvarCliente(item: ClienteRemoto): Promise<void> {
     const client = getDataClient()
-    const upd = await client.models.Cliente.update(item)
-    if (upd.errors) await client.models.Cliente.create(item)
+    await upsertComValidacao(
+      () => client.models.Cliente.update(item),
+      () => client.models.Cliente.create(item),
+      'Falha ao salvar cliente',
+    )
   }
 
   async salvarDivida(item: DividaRemota): Promise<void> {
     const client = getDataClient()
-    const upd = await client.models.Divida.update(item)
-    if (upd.errors) await client.models.Divida.create(item)
+    await upsertComValidacao(
+      () => client.models.Divida.update(item),
+      () => client.models.Divida.create(item),
+      'Falha ao salvar dívida',
+    )
   }
 
   async salvarParcela(item: ParcelaRemota): Promise<void> {
     const client = getDataClient()
-    const upd = await client.models.Parcela.update(item)
-    if (upd.errors) await client.models.Parcela.create(item)
+    await upsertComValidacao(
+      () => client.models.Parcela.update(item),
+      () => client.models.Parcela.create(item),
+      'Falha ao salvar parcela',
+    )
+  }
+
+  async deletarParcela(id: string): Promise<void> {
+    const client = getDataClient()
+    const res = await client.models.Parcela.delete({ id })
+    // Se a parcela já não existe na nuvem, a deleção é idempotente.
+    if (temErros(res.errors) && !ehErroItemJaExiste(res.errors)) {
+      throw new Error(extrairMensagemErro(res.errors, 'Falha ao remover parcela'))
+    }
   }
 
   async criarPagamento(item: PagamentoRemoto): Promise<void> {
     const client = getDataClient()
-    await client.models.Pagamento.create(item)
+    await criarImutavelComValidacao(
+      () => client.models.Pagamento.create(item),
+      'Falha ao registrar pagamento',
+    )
   }
 
   // ---- Empresas / créditos ----
+  async obterEmpresa(id: string): Promise<EmpresaRemota | null> {
+    const client = getDataClient()
+    const res = await client.models.Empresa.get({ id })
+    if (temErros(res.errors)) {
+      throw new Error(extrairMensagemErro(res.errors, 'Falha ao buscar empresa'))
+    }
+    const e = res.data
+    if (!e) return null
+    return {
+      id: e.id,
+      nome: e.nome,
+      documento: e.documento,
+      documentoBusca: e.documentoBusca,
+      saldoCreditos: e.saldoCreditos,
+      criadoEm: e.criadoEm,
+      atualizadoEm: e.atualizadoEm,
+    }
+  }
+
   async listarEmpresas(): Promise<EmpresaRemota[]> {
     const client = getDataClient()
-    const itens = await listarTudo((a) => client.models.Empresa.list(a))
+    const itens = await listarTudo(
+      (a) => client.models.Empresa.list(a),
+      'Falha ao listar empresas',
+    )
     return itens.map((e) => ({
       id: e.id,
       nome: e.nome,
@@ -142,13 +264,28 @@ export class AmplifyAdapter implements CloudAdapter {
 
   async salvarEmpresa(item: EmpresaRemota): Promise<void> {
     const client = getDataClient()
-    const upd = await client.models.Empresa.update(item)
-    if (upd.errors) await client.models.Empresa.create(item)
+    await upsertComValidacao(
+      () => client.models.Empresa.update(item),
+      () => client.models.Empresa.create(item),
+      'Falha ao salvar empresa',
+    )
   }
 
-  async listarRecargas(): Promise<RecargaRemota[]> {
+  async removerEmpresa(id: string): Promise<void> {
     const client = getDataClient()
-    const itens = await listarTudo((a) => client.models.Recarga.list(a))
+    const res = await client.models.Empresa.delete({ id })
+    if (temErros(res.errors)) {
+      throw new Error(extrairMensagemErro(res.errors, 'Falha ao remover empresa'))
+    }
+  }
+
+  async listarRecargas(empresaId?: string): Promise<RecargaRemota[]> {
+    const client = getDataClient()
+    const filter = empresaId ? { empresaId: { eq: empresaId } } : undefined
+    const itens = await listarTudo(
+      (a) => client.models.Recarga.list({ ...a, filter }),
+      'Falha ao listar recargas',
+    )
     return itens.map((r) => ({
       id: r.id,
       empresaId: r.empresaId,
@@ -161,12 +298,19 @@ export class AmplifyAdapter implements CloudAdapter {
 
   async criarRecarga(item: RecargaRemota): Promise<void> {
     const client = getDataClient()
-    await client.models.Recarga.create(item)
+    await criarImutavelComValidacao(
+      () => client.models.Recarga.create(item),
+      'Falha ao registrar recarga',
+    )
   }
 
-  async listarConsumos(): Promise<ConsumoCreditoRemoto[]> {
+  async listarConsumos(empresaId?: string): Promise<ConsumoCreditoRemoto[]> {
     const client = getDataClient()
-    const itens = await listarTudo((a) => client.models.ConsumoCredito.list(a))
+    const filter = empresaId ? { empresaId: { eq: empresaId } } : undefined
+    const itens = await listarTudo(
+      (a) => client.models.ConsumoCredito.list({ ...a, filter }),
+      'Falha ao listar consumos',
+    )
     return itens.map((c) => ({
       id: c.id,
       empresaId: c.empresaId,
@@ -179,13 +323,20 @@ export class AmplifyAdapter implements CloudAdapter {
 
   async criarConsumo(item: ConsumoCreditoRemoto): Promise<void> {
     const client = getDataClient()
-    await client.models.ConsumoCredito.create(item)
+    await criarImutavelComValidacao(
+      () => client.models.ConsumoCredito.create(item),
+      'Falha ao registrar consumo de crédito',
+    )
   }
 
   // ---- Usuários ----
-  async listarUsuariosAutorizados(): Promise<UsuarioAutorizadoRemoto[]> {
+  async listarUsuariosAutorizados(empresaId?: string): Promise<UsuarioAutorizadoRemoto[]> {
     const client = getDataClient()
-    const itens = await listarTudo((a) => client.models.UsuarioAutorizado.list(a))
+    const filter = empresaId ? { empresaId: { eq: empresaId } } : undefined
+    const itens = await listarTudo(
+      (a) => client.models.UsuarioAutorizado.list({ ...a, filter }),
+      'Falha ao listar usuários autorizados',
+    )
     return itens.map((u) => ({
       id: u.id,
       empresaId: u.empresaId,
@@ -199,31 +350,48 @@ export class AmplifyAdapter implements CloudAdapter {
 
   async buscarUsuarioPorEmail(email: string): Promise<UsuarioAutorizadoRemoto | null> {
     const client = getDataClient()
-    const { data } = await client.models.UsuarioAutorizado.list({
-      filter: { email: { eq: normalizarEmail(email) } },
-    })
-    if (!data || data.length === 0) return null
-    const u = data[0]
-    return {
-      id: u.id,
-      empresaId: u.empresaId,
-      email: u.email,
-      nome: u.nome,
-      papel: (u.papel ?? 'operador') as 'admin_empresa' | 'operador',
-      criadoEm: u.criadoEm,
-      criadoPor: u.criadoPor,
-    }
+    const emailNorm = normalizarEmail(email)
+    // Percorre todas as páginas até encontrar (evita perder resultados em scans paginados).
+    let nextToken: string | null | undefined = undefined
+    do {
+      const res: Awaited<ReturnType<typeof client.models.UsuarioAutorizado.list>> =
+        await client.models.UsuarioAutorizado.list({
+          filter: { email: { eq: emailNorm } },
+          nextToken,
+        })
+      if (temErros(res.errors)) {
+        throw new Error(extrairMensagemErro(res.errors, 'Falha ao buscar usuário por e-mail'))
+      }
+      if (res.data.length > 0) {
+        const u = res.data[0]
+        return {
+          id: u.id,
+          empresaId: u.empresaId,
+          email: u.email,
+          nome: u.nome,
+          papel: (u.papel ?? 'operador') as 'admin_empresa' | 'operador',
+          criadoEm: u.criadoEm,
+          criadoPor: u.criadoPor,
+        }
+      }
+      nextToken = res.nextToken
+    } while (nextToken)
+    return null
   }
 
   async criarUsuarioAutorizado(item: UsuarioAutorizadoRemoto): Promise<void> {
     const client = getDataClient()
-    const { errors } = await client.models.UsuarioAutorizado.create(item)
-    if (errors) throw new Error('Falha ao criar usuário.')
+    const res = await client.models.UsuarioAutorizado.create(item)
+    if (temErros(res.errors)) {
+      throw new Error(extrairMensagemErro(res.errors, 'Falha ao criar usuário'))
+    }
   }
 
   async removerUsuarioAutorizado(id: string): Promise<void> {
     const client = getDataClient()
-    const { errors } = await client.models.UsuarioAutorizado.delete({ id })
-    if (errors) throw new Error('Falha ao remover usuário.')
+    const res = await client.models.UsuarioAutorizado.delete({ id })
+    if (temErros(res.errors)) {
+      throw new Error(extrairMensagemErro(res.errors, 'Falha ao remover usuário'))
+    }
   }
 }

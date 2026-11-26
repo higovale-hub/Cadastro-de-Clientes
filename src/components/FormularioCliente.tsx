@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { mascararTelefone, mascararDocumento, rotuloTipoDocumento } from '../domain/mascaras'
 import { validarDocumento, validarEmail } from '../domain/validacoes'
 import type { DadosCliente } from '../db/repo'
@@ -21,6 +21,14 @@ export function FormularioCliente({
   onSubmit,
   salvando,
 }: FormularioClienteProps) {
+  const ids = {
+    nome: useId(),
+    telefone: useId(),
+    documento: useId(),
+    email: useId(),
+    endereco: useId(),
+  }
+
   const [nomeCompleto, setNomeCompleto] = useState(inicial?.nomeCompleto ?? '')
   const [telefone, setTelefone] = useState(mascararTelefone(inicial?.telefone ?? ''))
   const [documento, setDocumento] = useState(mascararDocumento(inicial?.documento ?? ''))
@@ -76,41 +84,60 @@ export function FormularioCliente({
     <>
       <div className="card">
         <div className="form-group">
-          <label>
+          <label htmlFor={ids.nome}>
             Nome completo <span className="obrigatorio">*</span>
           </label>
           <input
+            id={ids.nome}
             value={nomeCompleto}
-            onChange={(e) => setNomeCompleto(e.target.value)}
+            onChange={(e) => {
+              setNomeCompleto(e.target.value)
+              if (erros.nome) setErros((prev) => ({ ...prev, nome: undefined }))
+            }}
             placeholder="Ex.: Maria Silva"
+            aria-invalid={Boolean(erros.nome)}
             autoFocus
           />
-          {erros.nome && <div className="form-erro">{erros.nome}</div>}
+          {erros.nome && (
+            <div className="form-erro" role="alert">
+              {erros.nome}
+            </div>
+          )}
         </div>
 
         <div className="form-group">
-          <label>
+          <label htmlFor={ids.telefone}>
             Telefone <span className="obrigatorio">*</span>
           </label>
           <input
+            id={ids.telefone}
             value={telefone}
-            onChange={(e) => setTelefone(mascararTelefone(e.target.value))}
+            onChange={(e) => {
+              setTelefone(mascararTelefone(e.target.value))
+              if (erros.telefone) setErros((prev) => ({ ...prev, telefone: undefined }))
+            }}
             placeholder="Ex.: (11) 90000-0000"
             inputMode="tel"
+            aria-invalid={Boolean(erros.telefone)}
           />
-          {erros.telefone && <div className="form-erro">{erros.telefone}</div>}
+          {erros.telefone && (
+            <div className="form-erro" role="alert">
+              {erros.telefone}
+            </div>
+          )}
         </div>
 
         <div className="form-group">
-          <label>
+          <label htmlFor={ids.documento}>
             Documento
             {rotuloTipoDocumento(documento) && (
-              <span className="badge badge-quitada" style={{ marginLeft: 8 }}>
+              <span className="badge badge-quitada badge-inline">
                 {rotuloTipoDocumento(documento)}
               </span>
             )}
           </label>
           <input
+            id={ids.documento}
             value={documento}
             onChange={(e) => {
               setDocumento(mascararDocumento(e.target.value))
@@ -119,13 +146,19 @@ export function FormularioCliente({
             onBlur={validarDocumentoCampo}
             placeholder="CPF ou CNPJ"
             inputMode="numeric"
+            aria-invalid={Boolean(erros.documento)}
           />
-          {erros.documento && <div className="form-erro">{erros.documento}</div>}
+          {erros.documento && (
+            <div className="form-erro" role="alert">
+              {erros.documento}
+            </div>
+          )}
         </div>
 
         <div className="form-group">
-          <label>E-mail</label>
+          <label htmlFor={ids.email}>E-mail</label>
           <input
+            id={ids.email}
             value={email}
             onChange={(e) => {
               setEmail(e.target.value.trim())
@@ -134,13 +167,19 @@ export function FormularioCliente({
             onBlur={validarEmailCampo}
             placeholder="email@exemplo.com"
             inputMode="email"
+            aria-invalid={Boolean(erros.email)}
           />
-          {erros.email && <div className="form-erro">{erros.email}</div>}
+          {erros.email && (
+            <div className="form-erro" role="alert">
+              {erros.email}
+            </div>
+          )}
         </div>
 
-        <div className="form-group">
-          <label>Endereço</label>
+        <div className="form-group form-group-compacto">
+          <label htmlFor={ids.endereco}>Endereço</label>
           <textarea
+            id={ids.endereco}
             value={endereco}
             onChange={(e) => setEndereco(e.target.value)}
             placeholder="Rua, número, bairro, cidade"

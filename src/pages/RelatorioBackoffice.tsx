@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { Header } from '../components/Header'
+import { Icone } from '../components/Icones'
 import { useAuth } from '../aws/auth'
 import {
   listarEmpresasComResumo,
@@ -121,10 +122,15 @@ export function RelatorioBackoffice() {
 
         {linhas && (
           <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div className="acoes-topo">
               <div className="secao-titulo">Resultado ({linhas.length})</div>
-              <button className="btn btn-secundario" onClick={exportarCSV} disabled={linhas.length === 0}>
-                ⬇️ Exportar CSV
+              <button
+                className="btn btn-secundario btn-compacto"
+                onClick={exportarCSV}
+                disabled={linhas.length === 0}
+              >
+                <Icone nome="download" size={16} />
+                Exportar CSV
               </button>
             </div>
 

@@ -114,3 +114,12 @@ export interface Pagamento {
   dataPagamento: string // ISO
   syncStatus: SyncStatus
 }
+
+// Fila local de deleções pendentes (tombstones) para propagar remoções
+// feitas offline (ex.: parcelas substituídas na edição de dívida) até a nuvem.
+export interface DelecaoPendente {
+  id: string
+  tabela: 'parcelas'
+  empresaId: string
+  criadoEm: string // ISO
+}

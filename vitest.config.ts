@@ -1,12 +1,20 @@
 import { defineConfig } from 'vitest/config'
+import react from '@vitejs/plugin-react'
 
-// Testes unitários (regras de negócio puras) rodam em Node, sem DOM.
-// Os testes de integração com o DynamoDB Local (Docker) se auto-pulam
-// quando o serviço não está acessível (ver tests/integração).
+// Testes unitários (regras de negócio puras) e integração (DynamoDB Local)
+// rodam em Node (tests/*.test.ts).
+// Testes unitários de componentes e páginas React rodam em jsdom
+// (tests/components/** e tests/pages/**).
 export default defineConfig({
+  plugins: [react()],
   test: {
     environment: 'node',
-    include: ['tests/**/*.test.ts'],
+    environmentMatchGlobs: [
+      ['tests/components/**', 'jsdom'],
+      ['tests/pages/**', 'jsdom'],
+    ],
+    setupFiles: ['./tests/setup.ts'],
+    include: ['tests/**/*.test.{ts,tsx}'],
     globals: true,
   },
 })

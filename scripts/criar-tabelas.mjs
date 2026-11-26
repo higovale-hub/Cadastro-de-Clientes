@@ -19,25 +19,75 @@ const client = new DynamoDBClient({
   maxAttempts: 3,
 })
 
+const gsiEmpresa = {
+  IndexName: 'empresaId-index',
+  KeySchema: [{ AttributeName: 'empresaId', KeyType: 'HASH' }],
+  Projection: { ProjectionType: 'ALL' },
+}
+
+const gsiEmpresaPorData = {
+  IndexName: 'empresaId-index',
+  KeySchema: [
+    { AttributeName: 'empresaId', KeyType: 'HASH' },
+    { AttributeName: 'criadoEm', KeyType: 'RANGE' },
+  ],
+  Projection: { ProjectionType: 'ALL' },
+}
+
 // Todas as tabelas têm chave primária simples "id" (string).
-// UsuarioAutorizado tem um GSI por "email" para a busca da lista restrita.
+// Entidades multi-tenant têm GSI "empresaId-index" para consultas sem Full Scan;
+// UsuarioAutorizado tem também GSI "email-index" para o login restrito.
 const tabelas = [
-  { TableName: 'Cliente' },
-  { TableName: 'Divida' },
-  { TableName: 'Parcela' },
-  { TableName: 'Pagamento' },
+  {
+    TableName: 'Cliente',
+    extraAttrs: [{ AttributeName: 'empresaId', AttributeType: 'S' }],
+    gsis: [gsiEmpresa],
+  },
+  {
+    TableName: 'Divida',
+    extraAttrs: [{ AttributeName: 'empresaId', AttributeType: 'S' }],
+    gsis: [gsiEmpresa],
+  },
+  {
+    TableName: 'Parcela',
+    extraAttrs: [{ AttributeName: 'empresaId', AttributeType: 'S' }],
+    gsis: [gsiEmpresa],
+  },
+  {
+    TableName: 'Pagamento',
+    extraAttrs: [{ AttributeName: 'empresaId', AttributeType: 'S' }],
+    gsis: [gsiEmpresa],
+  },
   { TableName: 'Empresa' },
-  { TableName: 'Recarga' },
-  { TableName: 'ConsumoCredito' },
+  {
+    TableName: 'Recarga',
+    extraAttrs: [
+      { AttributeName: 'empresaId', AttributeType: 'S' },
+      { AttributeName: 'criadoEm', AttributeType: 'S' },
+    ],
+    gsis: [gsiEmpresaPorData],
+  },
+  {
+    TableName: 'ConsumoCredito',
+    extraAttrs: [
+      { AttributeName: 'empresaId', AttributeType: 'S' },
+      { AttributeName: 'criadoEm', AttributeType: 'S' },
+    ],
+    gsis: [gsiEmpresaPorData],
+  },
   {
     TableName: 'UsuarioAutorizado',
-    extraAttrs: [{ AttributeName: 'email', AttributeType: 'S' }],
+    extraAttrs: [
+      { AttributeName: 'email', AttributeType: 'S' },
+      { AttributeName: 'empresaId', AttributeType: 'S' },
+    ],
     gsis: [
       {
         IndexName: 'email-index',
         KeySchema: [{ AttributeName: 'email', KeyType: 'HASH' }],
         Projection: { ProjectionType: 'ALL' },
       },
+      gsiEmpresa,
     ],
   },
 ]

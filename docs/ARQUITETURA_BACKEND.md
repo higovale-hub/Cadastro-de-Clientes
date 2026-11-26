@@ -1,0 +1,78 @@
+# Arquitetura de Backend, Nuvem e Sincronização
+
+Documentação técnica da camada de dados, nuvem AWS (Amplify Gen 2) e sincronização offline-first do **Controle de Clientes**.
+
+---
+
+## 1. Isolamento Multi-Tenant e Autorização
+
+Cada entidade de negócio (`Cliente`, `Divida`, `Parcela`, `Pagamento`, `Recarga`, `ConsumoCredito`, `UsuarioAutorizado`) pertence estritamente a uma `Empresa` via `empresaId`.
+
+- **Schema Amplify ([amplify/data/resource.ts](../amplify/data/resource.ts)):**
+  - Grupo Cognito `admin` (super-admin / backoffice) possui acesso total.
+  - Usuários autenticados acessam dados filtrados por `empresaId`; entidades imutáveis de auditoria (`Pagamento`, `ConsumoCredito`, `Recarga`) restringem operações de escrita não-admin a `read` e `create` (sem `update`/`delete`).
+- **Camada de Sync ([src/aws/sync.ts](../src/aws/sync.ts)):**
+  - Tanto o push quanto o pull operam estritamente no `empresaId` ativo (`obterEmpresaAtivaId()`).
+  - Defesa em profundidade: `mesclarLocal()` ignora qualquer registro remoto cujo `empresaId` difira do tenant ativo.
+- **Repositório local ([src/db/repo.ts](../src/db/repo.ts)):**
+  - Leituras e mutações (`obterCliente`, `atualizarCliente`, `criarDivida`, `baixarParcela`, `baixarDividaInteira`, `editarDivida`, listagens) validam pertencimento ao `empresaId` ativo.
+- **Logout seguro ([src/aws/auth.tsx](../src/aws/auth.tsx)):**
+  - Ao chamar `sair()`, cancela qualquer sync agendado, limpa `empresaAtivaId` e executa `limparDadosLocais()` ([src/db/db.ts](../src/db/db.ts)), apagando todas as tabelas do IndexedDB para evitar vazamento entre contas no mesmo dispositivo.
+- **Modo offline puro ([src/db/tenant.ts](../src/db/tenant.ts)):**
+  - Quando `VITE_AUTH_MODE=off` e `VITE_CLOUD_MODE=off`, `garantirEmpresaOffline()` inicializa automaticamente o tenant local `offline-local` no Dexie.
+
+---
+
+## 2. Índices Secundários (GSIs)
+
+Para evitar *Full Table Scans* no DynamoDB à medida que a base cresce, tanto [amplify/data/resource.ts](../amplify/data/resource.ts) quanto [scripts/criar-tabelas.mjs](../scripts/criar-tabelas.mjs) definem índices secundários:
+
+| Entidade | Índice / Chave | Uso principal |
+|---|---|---|
+| `Cliente`, `Divida`, `Parcela`, `Pagamento` | `empresaId` (`empresaId-index`) | Pull multi-tenant no sync |
+| `Recarga`, `ConsumoCredito` | `empresaId` + sort key `criadoEm` (`empresaId-index`) | Relatórios por período e auditoria |
+| `UsuarioAutorizado` | `email` (`email-index`) e `empresaId` (`empresaId-index`) | Login restrito e gestão de equipe |
+| `Empresa` | Chave primária `id` (`get` / `GetCommand`) | Consulta direta por `obterEmpresa(id)` |
+
+No [DynamoLocalAdapter](../src/aws/adapters/dynamoLocalAdapter.ts), consultas com `empresaId` usam `QueryCommand` no GSI `empresaId-index` (com fallback transparente para `ScanCommand` filtrado caso uma instância Docker antiga ainda não tenha sido recriada).
+
+---
+
+## 3. Fluxo de Sincronização (`src/aws/sync.ts`)
+
+```mermaid
+flowchart LR
+  M["Mutação local (Dexie)"] --> D["agendarSync (debounce 2s)"]
+  D --> P1["1. pushDelecoes (tombstones)"]
+  P1 --> P2["2. pushConsumos + Reconciliar Saldo"]
+  P2 --> P3["3. pushClientes / Dividas / Parcelas / Pagamentos"]
+  P3 --> P4["4. pullTudo (por empresaId, LWW)"]
+```
+
+### 3.1 Deleções sincronizadas (fim das "parcelas zumbis")
+- Na versão 4 do Dexie ([src/db/db.ts](../src/db/db.ts)), existe a tabela `delecoesPendentes`.
+- Ao editar uma dívida (`editarDivida`), as parcelas abertas substituídas são removidas de `db.parcelas` e registradas em `db.delecoesPendentes` na mesma transação.
+- No sync, `pushDelecoes()` executa `adapter.deletarParcela(id)` antes do pull. Se alguma deleção falhar (ex.: perda de rede), o registro permanece na fila e `pullTudo()` ignora aquela parcela remota, impedindo que ela ressuscite.
+
+### 3.2 Reconciliação de saldo de créditos por delta
+- Cadastrar um cliente debita `1` crédito localmente e grava um registro imutável em `db.consumos` (`syncStatus: 'local'`).
+- No sync, `pushConsumosEReconciliarSaldo()`:
+  1. Envia cada `ConsumoCredito` pendente e acumula `creditosEnviados`.
+  2. Busca a `Empresa` mais recente na nuvem via `adapter.obterEmpresa(empresaId)`.
+  3. Se `creditosEnviados > 0`, decrementa apenas o delta (`Math.max(0, remoto - creditosEnviados)`) e persiste na nuvem.
+  4. Atualiza `db.empresas` local com o saldo reconciliado (descontando eventuais consumos que ainda não subiram por erro).
+- **Resultado:** recargas feitas no backoffice nunca são sobrescritas por pushes offline e aparecem no aplicativo na primeira sincronização.
+
+### 3.3 Resiliência e idempotência
+- Cada item do push é tratado individualmente (`try/catch`): uma falha pontual registra `ultimoErro` mas não interrompe os demais itens nem impede o pull.
+- No [AmplifyAdapter](../src/aws/adapters/amplifyAdapter.ts), **todas** as respostas de `create`, `update`, `delete`, `get` e `list` validam `res.errors` (nunca há perda silenciosa). Entidades imutáveis (`Pagamento`, `Recarga`, `ConsumoCredito`) e `deletarParcela` tratam `ConditionalCheckFailed` como idempotente.
+- `buscarUsuarioPorEmail` percorre todas as páginas (`nextToken`) até localizar o usuário.
+
+---
+
+## 4. Consistência no Cadastro de Empresa
+
+Em [src/aws/empresas.ts](../src/aws/empresas.ts):
+- `criarEmpresaComRecarga()` valida nome, e-mail e pacote antes de escrever na nuvem.
+- Caso a criação do usuário administrador ou da recarga inicial falhe após salvar a empresa, executa **compensação (rollback)** removendo o usuário (se criado) e a empresa, evitando registros órfãos.
+- `recarregarCreditos()` valida quantidade inteira positiva e usa `obterEmpresa(id)` em vez de listar todas as empresas.

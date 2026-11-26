@@ -1,11 +1,14 @@
 import { type ClientSchema, a, defineData } from '@aws-amplify/backend'
 
 // Schema de dados (AppSync + DynamoDB). Multi-tenant: entidades de negócio
-// carregam empresaId. Ver DESIGN_BACKOFFICE.md.
+// carregam empresaId indexado via GSI (.secondaryIndexes) para consultas
+// eficientes sem Full Table Scan. Ver docs/ARQUITETURA_BACKEND.md.
 //
-// Observação de autorização (Fase 2 real): o isolamento por empresa será
-// reforçado com regras por owner/grupo. Aqui mantemos authenticated() para
-// o desenvolvimento; o filtro por empresaId é aplicado na camada do app.
+// Autorização:
+// - Grupo Cognito "admin" (super-admin/backoffice): acesso total.
+// - Usuários autenticados (empresas): isolamento por empresaId aplicado nas
+//   queries e sync; entidades imutáveis de auditoria (Pagamento, ConsumoCredito)
+//   permitem apenas read/create para não-admins (proíbem update/delete).
 const schema = a.schema({
   Empresa: a
     .model({
@@ -16,7 +19,7 @@ const schema = a.schema({
       criadoEm: a.string().required(),
       atualizadoEm: a.string().required(),
     })
-    .authorization((allow) => [allow.authenticated()]),
+    .authorization((allow) => [allow.group('admin'), allow.authenticated()]),
 
   Recarga: a
     .model({
@@ -26,7 +29,11 @@ const schema = a.schema({
       origem: a.string().required(),
       criadoEm: a.string().required(),
     })
-    .authorization((allow) => [allow.authenticated()]),
+    .secondaryIndexes((index) => [index('empresaId').sortKeys(['criadoEm'])])
+    .authorization((allow) => [
+      allow.group('admin'),
+      allow.authenticated().to(['read', 'create']),
+    ]),
 
   ConsumoCredito: a
     .model({
@@ -36,7 +43,11 @@ const schema = a.schema({
       referenciaId: a.string(),
       criadoEm: a.string().required(),
     })
-    .authorization((allow) => [allow.authenticated()]),
+    .secondaryIndexes((index) => [index('empresaId').sortKeys(['criadoEm'])])
+    .authorization((allow) => [
+      allow.group('admin'),
+      allow.authenticated().to(['read', 'create']),
+    ]),
 
   Cliente: a
     .model({
@@ -51,7 +62,8 @@ const schema = a.schema({
       criadoEm: a.string().required(),
       atualizadoEm: a.string().required(),
     })
-    .authorization((allow) => [allow.authenticated()]),
+    .secondaryIndexes((index) => [index('empresaId')])
+    .authorization((allow) => [allow.group('admin'), allow.authenticated()]),
 
   Divida: a
     .model({
@@ -66,7 +78,8 @@ const schema = a.schema({
       criadoEm: a.string().required(),
       atualizadoEm: a.string().required(),
     })
-    .authorization((allow) => [allow.authenticated()]),
+    .secondaryIndexes((index) => [index('empresaId')])
+    .authorization((allow) => [allow.group('admin'), allow.authenticated()]),
 
   Parcela: a
     .model({
@@ -80,7 +93,8 @@ const schema = a.schema({
       pagoEm: a.string(),
       atualizadoEm: a.string().required(),
     })
-    .authorization((allow) => [allow.authenticated()]),
+    .secondaryIndexes((index) => [index('empresaId')])
+    .authorization((allow) => [allow.group('admin'), allow.authenticated()]),
 
   Pagamento: a
     .model({
@@ -91,7 +105,11 @@ const schema = a.schema({
       valorPago: a.float().required(),
       dataPagamento: a.string().required(),
     })
-    .authorization((allow) => [allow.authenticated()]),
+    .secondaryIndexes((index) => [index('empresaId')])
+    .authorization((allow) => [
+      allow.group('admin'),
+      allow.authenticated().to(['read', 'create']),
+    ]),
 
   // Usuários autorizados, vinculados a uma empresa.
   UsuarioAutorizado: a
@@ -103,7 +121,8 @@ const schema = a.schema({
       criadoEm: a.string().required(),
       criadoPor: a.string(),
     })
-    .authorization((allow) => [allow.authenticated()]),
+    .secondaryIndexes((index) => [index('email'), index('empresaId')])
+    .authorization((allow) => [allow.group('admin'), allow.authenticated()]),
 })
 
 export type Schema = ClientSchema<typeof schema>

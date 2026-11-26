@@ -4,6 +4,7 @@ import { formatBRL } from '../domain/money'
 import { mascararDocumento, rotuloTipoDocumento } from '../domain/mascaras'
 import { validarDocumento } from '../domain/validacoes'
 import { useAuth } from '../aws/auth'
+import { Icone } from '../components/Icones'
 
 // Criação de empresa pelo usuário já autenticado (Opção C).
 // O usuário logou com Google mas ainda não pertence a nenhuma empresa
@@ -62,9 +63,12 @@ export function CriarConta() {
         </button>
       </header>
       <div className="container">
-        <div className="card" style={{ borderColor: 'var(--azul)' }}>
-          👋 Bem-vindo! Seu login foi <strong>{email}</strong>. Para começar, cadastre sua
-          empresa e escolha um pacote de créditos.
+        <div className="card card-aviso card-aviso-info">
+          <Icone nome="usuario" size={18} />
+          <div>
+            Bem-vindo! Seu login foi <strong>{email}</strong>. Para começar, cadastre sua empresa e
+            escolha um pacote de créditos.
+          </div>
         </div>
 
         <div className="card">
@@ -84,7 +88,7 @@ export function CriarConta() {
             <label>
               Documento (CPF/CNPJ)
               {rotuloTipoDocumento(documento) && (
-                <span className="badge badge-quitada" style={{ marginLeft: 8 }}>
+                <span className="badge badge-quitada badge-inline">
                   {rotuloTipoDocumento(documento)}
                 </span>
               )}
@@ -99,54 +103,55 @@ export function CriarConta() {
 
           <div className="form-group">
             <label>E-mail do administrador</label>
-            <input value={email ?? ''} disabled style={{ background: 'var(--cinza-bg)' }} />
+            <input value={email ?? ''} disabled />
             <div className="prevstandalone">É o e-mail com que você fez login.</div>
           </div>
 
-          <div className="form-group">
+          <div className="form-group form-group-compacto">
             <label>Seu nome (opcional)</label>
             <input value={nomeAdmin} onChange={(e) => setNomeAdmin(e.target.value)} />
           </div>
         </div>
 
         <div className="card">
-          <div className="secao-titulo" style={{ marginTop: 0 }}>
-            Escolha um pacote de créditos
-          </div>
-          <div className="prevstandalone" style={{ marginBottom: 10 }}>
+          <div className="secao-titulo secao-titulo-topo">Escolha um pacote de créditos</div>
+          <div className="prevstandalone espaco-base-md">
             Cada cliente cadastrado consome 1 crédito. Os créditos não expiram.
           </div>
-          {PACOTES.map((p) => (
-            <label
-              key={p.id}
-              className="parcela-linha"
-              style={{ cursor: 'pointer', alignItems: 'center' }}
-            >
-              <input
-                type="radio"
-                name="pacote"
-                checked={pacoteId === p.id}
-                onChange={() => setPacoteId(p.id)}
-                style={{ width: 'auto', marginRight: 8 }}
-              />
-              <span className="p-info">
-                <strong>{p.nome}</strong>
-                <div className="p-venc">
-                  {p.creditos} créditos · {formatBRL(p.precoReais / p.creditos)}/crédito
-                </div>
-              </span>
-              <strong>{formatBRL(p.precoReais)}</strong>
-            </label>
-          ))}
+          <div className="pacote-lista">
+            {PACOTES.map((p) => {
+              const ativo = pacoteId === p.id
+              return (
+                <label
+                  key={p.id}
+                  className={`pacote-opcao${ativo ? ' pacote-opcao-ativo' : ''}`}
+                >
+                  <input
+                    type="radio"
+                    name="pacote"
+                    checked={ativo}
+                    onChange={() => setPacoteId(p.id)}
+                  />
+                  <span className="pacote-opcao-info">
+                    <strong>{p.nome}</strong>
+                    <div className="detalhe">
+                      {p.creditos} créditos · {formatBRL(p.precoReais / p.creditos)}/crédito
+                    </div>
+                  </span>
+                  <span className="pacote-opcao-preco">{formatBRL(p.precoReais)}</span>
+                </label>
+              )
+            })}
+          </div>
         </div>
 
-        {erro && <div className="form-erro" style={{ marginBottom: 10 }}>{erro}</div>}
+        {erro && (
+          <div className="form-erro espaco-base-sm" role="alert">
+            {erro}
+          </div>
+        )}
 
-        <button
-          className="btn btn-primario btn-bloco"
-          onClick={criar}
-          disabled={salvando}
-        >
+        <button className="btn btn-primario btn-bloco" onClick={criar} disabled={salvando}>
           {salvando ? 'Criando...' : `Criar conta e comprar ${pacote.creditos} créditos`}
         </button>
       </div>

@@ -1,6 +1,7 @@
 import { getCloudAdapter } from './adapters'
 import { normalizarEmail } from './constants'
 import { apenasDigitos } from '../domain/text'
+import { validarEmail } from '../domain/validacoes'
 import { db } from '../db/db'
 import type {
   EmpresaRemota,
@@ -43,16 +44,25 @@ export interface ResultadoNovaEmpresa {
   empresaId: string
 }
 
-// Cria uma empresa (auto-serviço) com o primeiro usuário (admin_empresa) e a
-// recarga inicial do pacote escolhido. O pagamento é externo; aqui a recarga
-// é registrada diretamente (simulação / pré-pago).
+// Cria uma empresa com o primeiro usuário (admin_empresa) e a recarga inicial
+// do pacote escolhido. Em caso de falha parcial (ex.: erro ao criar usuário ou
+// recarga), executa compensação removendo os registros já criados para não
+// deixar empresa órfã na nuvem.
 export async function criarEmpresaComRecarga(
   dados: DadosNovaEmpresa,
 ): Promise<ResultadoNovaEmpresa> {
-  const adapter = await getCloudAdapter()
-  if (!adapter) throw new Error('Nuvem não disponível.')
+  const nomeEmpresa = dados.nomeEmpresa.trim()
+  if (!nomeEmpresa) throw new Error('Informe o nome da empresa.')
 
   const email = normalizarEmail(dados.emailAdmin)
+  if (!validarEmail(email)) throw new Error('Informe um e-mail válido.')
+
+  if (!Number.isInteger(dados.pacote.creditos) || dados.pacote.creditos <= 0) {
+    throw new Error('Pacote de créditos inválido.')
+  }
+
+  const adapter = await getCloudAdapter()
+  if (!adapter) throw new Error('Nuvem não disponível.')
 
   // Impede e-mail já vinculado a outra empresa.
   const existente = await adapter.buscarUsuarioPorEmail(email)
@@ -60,11 +70,12 @@ export async function criarEmpresaComRecarga(
 
   const agora = new Date().toISOString()
   const empresaId = novoId()
+  const usuarioId = novoId()
   const documento = dados.documento?.trim() || null
 
   const empresa: EmpresaRemota = {
     id: empresaId,
-    nome: dados.nomeEmpresa.trim(),
+    nome: nomeEmpresa,
     documento,
     documentoBusca: documento ? apenasDigitos(documento) : null,
     saldoCreditos: dados.pacote.creditos,
@@ -73,26 +84,37 @@ export async function criarEmpresaComRecarga(
   }
   await adapter.salvarEmpresa(empresa)
 
-  const usuario: UsuarioAutorizadoRemoto = {
-    id: novoId(),
-    empresaId,
-    email,
-    nome: dados.nomeAdmin?.trim() || null,
-    papel: 'admin_empresa',
-    criadoEm: agora,
-    criadoPor: 'auto_cadastro',
-  }
-  await adapter.criarUsuarioAutorizado(usuario)
+  let usuarioCriado = false
+  try {
+    const usuario: UsuarioAutorizadoRemoto = {
+      id: usuarioId,
+      empresaId,
+      email,
+      nome: dados.nomeAdmin?.trim() || null,
+      papel: 'admin_empresa',
+      criadoEm: agora,
+      criadoPor: 'auto_cadastro',
+    }
+    await adapter.criarUsuarioAutorizado(usuario)
+    usuarioCriado = true
 
-  const recarga: RecargaRemota = {
-    id: novoId(),
-    empresaId,
-    creditos: dados.pacote.creditos,
-    valorReais: dados.pacote.precoReais,
-    origem: 'cadastro',
-    criadoEm: agora,
+    const recarga: RecargaRemota = {
+      id: novoId(),
+      empresaId,
+      creditos: dados.pacote.creditos,
+      valorReais: dados.pacote.precoReais,
+      origem: 'cadastro',
+      criadoEm: agora,
+    }
+    await adapter.criarRecarga(recarga)
+  } catch (erro) {
+    // Compensação best-effort para evitar dados parciais/órfãos.
+    if (usuarioCriado) {
+      await adapter.removerUsuarioAutorizado(usuarioId).catch(() => {})
+    }
+    await adapter.removerEmpresa(empresaId).catch(() => {})
+    throw erro
   }
-  await adapter.criarRecarga(recarga)
 
   return { empresaId }
 }
@@ -104,11 +126,17 @@ export async function recarregarCreditos(params: {
   valorReais: number
   origem?: string
 }): Promise<void> {
+  if (!Number.isInteger(params.creditos) || params.creditos <= 0) {
+    throw new Error('Informe uma quantidade inteira positiva de créditos.')
+  }
+  if (!Number.isFinite(params.valorReais) || params.valorReais < 0) {
+    throw new Error('Valor em reais inválido.')
+  }
+
   const adapter = await getCloudAdapter()
   if (!adapter) throw new Error('Nuvem não disponível.')
 
-  const empresas = await adapter.listarEmpresas()
-  const empresa = empresas.find((e) => e.id === params.empresaId)
+  const empresa = await adapter.obterEmpresa(params.empresaId)
   if (!empresa) throw new Error('Empresa não encontrada.')
 
   const agora = new Date().toISOString()
@@ -162,13 +190,11 @@ export async function listarEmpresasComResumo(): Promise<EmpresaResumo[]> {
 }
 
 // Carrega a empresa (da nuvem/adapter) para o Dexie local, para que a UI
-// (ex.: card de saldo) consiga ler o saldo via consulta reativa. Chamado
-// após o login e a cada sincronização.
+// (ex.: selo de saldo) consiga ler o saldo via consulta reativa.
 export async function sincronizarEmpresaParaLocal(empresaId: string): Promise<void> {
   const adapter = await getCloudAdapter()
   if (!adapter) return
-  const empresas = await adapter.listarEmpresas()
-  const empresa = empresas.find((e) => e.id === empresaId)
+  const empresa = await adapter.obterEmpresa(empresaId)
   if (!empresa) return
   await db.empresas.put({
     id: empresa.id,
@@ -182,15 +208,16 @@ export async function sincronizarEmpresaParaLocal(empresaId: string): Promise<vo
   })
 }
 
-// Consumos de todas as empresas (base do relatório). Opcionalmente filtra
-// por período [inicioISO, fimISO] pela data de criação do consumo.
+// Consumos das empresas (base do relatório). Opcionalmente filtra por
+// empresaId e por período [inicioISO, fimISO] pela data de criação do consumo.
 export async function listarConsumos(filtro?: {
+  empresaId?: string
   inicio?: string
   fim?: string
 }): Promise<ConsumoCreditoRemoto[]> {
   const adapter = await getCloudAdapter()
   if (!adapter) throw new Error('Nuvem não disponível.')
-  let consumos = await adapter.listarConsumos()
+  let consumos = await adapter.listarConsumos(filtro?.empresaId)
   if (filtro?.inicio) consumos = consumos.filter((c) => c.criadoEm >= filtro.inicio!)
   if (filtro?.fim) consumos = consumos.filter((c) => c.criadoEm <= filtro.fim!)
   return consumos

@@ -41,6 +41,8 @@ function RotasEmpresa() {
       <Route path="/clientes" element={<ListaClientes />} />
       <Route path="/clientes/:clienteId" element={<PaginaCliente />} />
       <Route path="/clientes/:clienteId/editar" element={<EditarCliente />} />
+      {/* Qualquer rota desconhecida redireciona para o início, evitando tela em branco. */}
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )
 }

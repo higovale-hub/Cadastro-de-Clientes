@@ -4,6 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Header } from '../components/Header'
 import { Toast } from '../components/Toast'
 import { ModalConfirmacao } from '../components/ModalConfirmacao'
+import { Icone } from '../components/Icones'
 import { linkTelefone, linkWhatsapp, linkSms } from '../domain/contato'
 import { db } from '../db/db'
 import {
@@ -66,19 +67,19 @@ export function PaginaCliente() {
       <div className="container">
         {/* Dados cadastrais */}
         <div className="card">
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-            <div className="nome" style={{ fontSize: 20, flex: 1 }}>
-              {cliente.nomeCompleto}
-            </div>
+          <div className="card-cabecalho">
+            <div className="nome-destaque card-cabecalho-principal">{cliente.nomeCompleto}</div>
             <button
-              className="btn btn-secundario"
+              className="btn btn-secundario btn-compacto"
               onClick={() => navigate(`/clientes/${cliente.id}/editar`)}
             >
-              ✏️ Editar
+              <Icone nome="editar" size={16} />
+              Editar
             </button>
           </div>
-          <div className="detalhe" style={{ marginTop: 6 }}>
-            📞 {mascararTelefone(cliente.telefone)}
+          <div className="detalhe-linha espaco-topo-sm">
+            <Icone nome="telefone" size={15} />
+            <span>{mascararTelefone(cliente.telefone)}</span>
           </div>
           {/* Ações de contato — só aparecem no celular (mobile-only). */}
           <div className="acoes-telefone mobile-only">
@@ -88,7 +89,7 @@ export function PaginaCliente() {
               title="Ligar"
               onClick={() => setLinkPendente(linkTelefone(cliente.telefone))}
             >
-              📞
+              <Icone nome="telefone" size={20} />
             </button>
             <button
               className="btn-icone btn-icone-whatsapp"
@@ -96,7 +97,7 @@ export function PaginaCliente() {
               title="WhatsApp"
               onClick={() => setLinkPendente(linkWhatsapp(cliente.telefone))}
             >
-              💬
+              <Icone nome="whatsapp" size={20} />
             </button>
             <button
               className="btn-icone btn-icone-sms"
@@ -104,21 +105,35 @@ export function PaginaCliente() {
               title="SMS"
               onClick={() => setLinkPendente(linkSms(cliente.telefone))}
             >
-              ✉️
+              <Icone nome="mensagem" size={20} />
             </button>
           </div>
           {cliente.documento && (
-            <div className="detalhe">🪪 {mascararDocumento(cliente.documento)}</div>
+            <div className="detalhe-linha">
+              <Icone nome="documento" size={15} />
+              <span>{mascararDocumento(cliente.documento)}</span>
+            </div>
           )}
-          {cliente.email && <div className="detalhe">✉️ {cliente.email}</div>}
-          {cliente.endereco && <div className="detalhe">📍 {cliente.endereco}</div>}
+          {cliente.email && (
+            <div className="detalhe-linha">
+              <Icone nome="mensagem" size={15} />
+              <span>{cliente.email}</span>
+            </div>
+          )}
+          {cliente.endereco && (
+            <div className="detalhe-linha">
+              <Icone nome="endereco" size={15} />
+              <span>{cliente.endereco}</span>
+            </div>
+          )}
         </div>
 
         <button
           className="btn btn-primario btn-bloco"
           onClick={() => navigate(`/clientes/${cliente.id}/dividas/nova`)}
         >
-          ➕ Cadastrar nova dívida
+          <Icone nome="adicionar" size={18} />
+          Cadastrar nova dívida
         </button>
 
         <div className="secao-titulo">Dívidas</div>
@@ -154,6 +169,8 @@ export function PaginaCliente() {
 function CardDivida({ divida, onToast }: { divida: Divida; onToast: (m: string) => void }) {
   const navigate = useNavigate()
   const parcelas = useLiveQuery(() => listarParcelasDaDivida(divida.id), [divida.id])
+  const [confirmandoBaixaTotal, setConfirmandoBaixaTotal] = useState(false)
+  const [baixandoTudo, setBaixandoTudo] = useState(false)
 
   if (parcelas === undefined) return null
 
@@ -165,19 +182,21 @@ function CardDivida({ divida, onToast }: { divida: Divida; onToast: (m: string) 
     onToast(`Parcela #${p.numero} baixada.`)
   }
 
-  async function darBaixaTudo() {
-    const confirmar = window.confirm(
-      'Dar baixa em TODAS as parcelas abertas desta dívida? A dívida será marcada como quitada.',
-    )
-    if (!confirmar) return
-    await baixarDividaInteira(divida.id)
-    onToast('Dívida quitada.')
+  async function confirmarBaixaTudo() {
+    setBaixandoTudo(true)
+    try {
+      await baixarDividaInteira(divida.id)
+      setConfirmandoBaixaTotal(false)
+      onToast('Dívida quitada.')
+    } finally {
+      setBaixandoTudo(false)
+    }
   }
 
   return (
     <div className="card">
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <div style={{ flex: 1 }}>
+      <div className="card-cabecalho-central">
+        <div className="card-cabecalho-principal">
           <strong>{divida.descricao || 'Dívida'}</strong>
           <div className="detalhe">
             Total {formatBRL(divida.valorTotal)} · {divida.numeroParcelas}x
@@ -196,17 +215,17 @@ function CardDivida({ divida, onToast }: { divida: Divida; onToast: (m: string) 
 
       {!quitada && (
         <button
-          className="btn btn-secundario"
-          style={{ marginTop: 10 }}
+          className="btn btn-secundario btn-compacto espaco-topo-sm"
           onClick={() =>
             navigate(`/clientes/${divida.clienteId}/dividas/${divida.id}/editar`)
           }
         >
-          ✏️ Editar dívida
+          <Icone nome="editar" size={16} />
+          Editar dívida
         </button>
       )}
 
-      <div style={{ marginTop: 10 }}>
+      <div className="espaco-topo-sm">
         {parcelas.map((p) => {
           const vencida = parcelaVencida(p)
           return (
@@ -236,12 +255,23 @@ function CardDivida({ divida, onToast }: { divida: Divida; onToast: (m: string) 
 
       {!quitada && emAberto > 0 && (
         <button
-          className="btn btn-secundario btn-bloco"
-          style={{ marginTop: 12 }}
-          onClick={darBaixaTudo}
+          className="btn btn-secundario btn-bloco espaco-topo-sm"
+          onClick={() => setConfirmandoBaixaTotal(true)}
         >
           Baixar dívida inteira
         </button>
+      )}
+
+      {confirmandoBaixaTotal && (
+        <ModalConfirmacao
+          titulo="Baixar dívida inteira"
+          mensagem="Dar baixa em todas as parcelas abertas desta dívida? A dívida será marcada como quitada."
+          textoConfirmar="Quitar dívida"
+          variante="sucesso"
+          carregando={baixandoTudo}
+          onCancelar={() => setConfirmandoBaixaTotal(false)}
+          onConfirmar={() => void confirmarBaixaTudo()}
+        />
       )}
     </div>
   )

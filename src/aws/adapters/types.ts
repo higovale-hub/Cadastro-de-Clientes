@@ -98,26 +98,29 @@ export interface UsuarioAutorizadoRemoto {
 export interface CloudAdapter {
   readonly nome: string
 
-  // Entidades de negócio (sync completo).
-  listarClientes(): Promise<ClienteRemoto[]>
-  listarDividas(): Promise<DividaRemota[]>
-  listarParcelas(): Promise<ParcelaRemota[]>
-  listarPagamentos(): Promise<PagamentoRemoto[]>
+  // Entidades de negócio (escopadas por empresaId quando informado).
+  listarClientes(empresaId?: string): Promise<ClienteRemoto[]>
+  listarDividas(empresaId?: string): Promise<DividaRemota[]>
+  listarParcelas(empresaId?: string): Promise<ParcelaRemota[]>
+  listarPagamentos(empresaId?: string): Promise<PagamentoRemoto[]>
   salvarCliente(item: ClienteRemoto): Promise<void>
   salvarDivida(item: DividaRemota): Promise<void>
   salvarParcela(item: ParcelaRemota): Promise<void>
+  deletarParcela(id: string): Promise<void>
   criarPagamento(item: PagamentoRemoto): Promise<void>
 
   // Empresas / créditos.
+  obterEmpresa(id: string): Promise<EmpresaRemota | null>
   listarEmpresas(): Promise<EmpresaRemota[]>
   salvarEmpresa(item: EmpresaRemota): Promise<void>
-  listarRecargas(): Promise<RecargaRemota[]>
+  removerEmpresa(id: string): Promise<void>
+  listarRecargas(empresaId?: string): Promise<RecargaRemota[]>
   criarRecarga(item: RecargaRemota): Promise<void>
-  listarConsumos(): Promise<ConsumoCreditoRemoto[]>
+  listarConsumos(empresaId?: string): Promise<ConsumoCreditoRemoto[]>
   criarConsumo(item: ConsumoCreditoRemoto): Promise<void>
 
   // Usuários autorizados (por empresa).
-  listarUsuariosAutorizados(): Promise<UsuarioAutorizadoRemoto[]>
+  listarUsuariosAutorizados(empresaId?: string): Promise<UsuarioAutorizadoRemoto[]>
   buscarUsuarioPorEmail(email: string): Promise<UsuarioAutorizadoRemoto | null>
   criarUsuarioAutorizado(item: UsuarioAutorizadoRemoto): Promise<void>
   removerUsuarioAutorizado(id: string): Promise<void>

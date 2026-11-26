@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Header } from '../components/Header'
+import { Icone } from '../components/Icones'
 import { buscarClientes, type ResultadoBusca } from '../db/repo'
 
 export function BuscarCliente() {
   const navigate = useNavigate()
+  const buscaId = useId()
   const [termo, setTermo] = useState('')
   const [resultados, setResultados] = useState<ResultadoBusca[]>([])
   const [buscou, setBuscou] = useState(false)
@@ -30,14 +32,18 @@ export function BuscarCliente() {
       <Header titulo="Buscar cliente" mostrarVoltar />
       <div className="container">
         <div className="card">
-          <div className="form-group" style={{ marginBottom: 0 }}>
-            <label>Nome ou documento</label>
-            <input
-              value={termo}
-              onChange={(e) => setTermo(e.target.value)}
-              placeholder="Digite o nome ou o documento"
-              autoFocus
-            />
+          <div className="form-group form-group-compacto">
+            <label htmlFor={buscaId}>Nome ou documento</label>
+            <div className="campo-busca-wrap">
+              <Icone nome="buscar" size={18} />
+              <input
+                id={buscaId}
+                value={termo}
+                onChange={(e) => setTermo(e.target.value)}
+                placeholder="Digite o nome ou o documento"
+                autoFocus
+              />
+            </div>
             <div className="prevstandalone">
               A busca por nome retorna até 10 clientes com maior similaridade.
             </div>
@@ -55,9 +61,12 @@ export function BuscarCliente() {
             role="button"
             tabIndex={0}
             onClick={() => navigate(`/clientes/${cliente.id}`)}
-            onKeyDown={(e) =>
-              (e.key === 'Enter' || e.key === ' ') && navigate(`/clientes/${cliente.id}`)
-            }
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                navigate(`/clientes/${cliente.id}`)
+              }
+            }}
           >
             <div className="info">
               <div className="nome">{cliente.nomeCompleto}</div>
@@ -66,7 +75,7 @@ export function BuscarCliente() {
                 {cliente.documento ? ` · ${cliente.documento}` : ''}
               </div>
             </div>
-            <span aria-hidden>›</span>
+            <Icone nome="avancar" size={18} className="chevron-item" />
           </div>
         ))}
       </div>

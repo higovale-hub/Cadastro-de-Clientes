@@ -72,3 +72,40 @@ export function rotuloTipoDocumento(valor: string): string {
   if (tipo === 'cnpj') return 'CNPJ'
   return ''
 }
+
+// ---------- Moeda (Real brasileiro) ----------
+
+const formatadorSemSimbolo = new Intl.NumberFormat('pt-BR', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
+
+// Formata entrada digitada progressivamente como moeda brasileira (sem "R$"):
+// - "5"       -> "0,05"
+// - "10000"   -> "100,00"
+// - "123456"  -> "1.234,56"
+// - ""        -> ""
+export function mascararMoedaBRL(valor: string): string {
+  const d = apenasDigitos(valor).slice(0, 12)
+  if (d.length === 0) return ''
+  const centavos = parseInt(d, 10)
+  return formatadorSemSimbolo.format(centavos / 100)
+}
+
+// Formata um valor numérico em reais para exibição em campos de input (ex.: 1234.5 -> "1.234,50").
+export function formatarNumeroMoedaInput(reais: number): string {
+  if (!Number.isFinite(reais) || reais < 0) return ''
+  return formatadorSemSimbolo.format(reais)
+}
+
+// Converte string monetária pt-BR (ex.: "1.234,56", "R$ 100,00", "50.25") em número em reais.
+// Retorna NaN quando não há valor numérico válido.
+export function parseMoedaBRL(texto: string): number {
+  const limpo = texto.replace(/[^\d.,-]/g, '').trim()
+  if (!limpo) return NaN
+  const normalizado = limpo.includes(',')
+    ? limpo.replace(/\./g, '').replace(',', '.')
+    : limpo
+  const n = Number(normalizado)
+  return Number.isFinite(n) ? n : NaN
+}
