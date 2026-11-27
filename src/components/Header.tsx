@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { StatusConexao } from './StatusConexao'
 import { StatusSync } from './StatusSync'
@@ -14,41 +15,75 @@ export interface HeaderProps {
 
 export function Header({ titulo, mostrarVoltar }: HeaderProps) {
   const navigate = useNavigate()
-  const { situacao, sair } = useAuth()
+  const { situacao, sair, ehSuperAdmin, empresaSimulada, voltarParaBackoffice } = useAuth()
+  const [voltandoBackoffice, setVoltandoBackoffice] = useState(false)
+
+  const mostrarBarraBackoffice = Boolean(ehSuperAdmin && empresaSimulada && situacao === 'autorizado')
+
+  async function irParaBackoffice() {
+    if (voltandoBackoffice) return
+    setVoltandoBackoffice(true)
+    try {
+      await voltarParaBackoffice()
+      navigate('/backoffice', { replace: true })
+    } finally {
+      setVoltandoBackoffice(false)
+    }
+  }
 
   return (
-    <header className="app-header">
-      <div className="header-esquerda">
-        {mostrarVoltar && (
-          <button
-            type="button"
-            className="voltar"
-            onClick={() => navigate(-1)}
-            aria-label="Voltar"
-          >
-            <Icone nome="voltar" size={16} />
-            <span className="voltar-texto">Voltar</span>
-          </button>
-        )}
-        <h1 title={titulo}>{titulo}</h1>
-      </div>
+    <>
+      <header className="app-header">
+        <div className="header-esquerda">
+          {mostrarVoltar && (
+            <button
+              type="button"
+              className="voltar"
+              onClick={() => navigate(-1)}
+              aria-label="Voltar"
+            >
+              <Icone nome="voltar" size={16} />
+              <span className="voltar-texto">Voltar</span>
+            </button>
+          )}
+          <h1 title={titulo}>{titulo}</h1>
+        </div>
 
-      <div className="header-acoes">
-        {/* Saldo de créditos (discreto) para usuários de empresa. */}
-        <SeloSaldo />
-        {/* Quando integrado à AWS, mostra status de sync; senão, online/offline. */}
-        {situacao === 'autorizado' ? <StatusSync /> : <StatusConexao />}
-        {(situacao === 'autorizado' || situacao === 'super_admin') && (
+        <div className="header-acoes">
+          {/* Saldo de créditos (discreto) para usuários de empresa. */}
+          <SeloSaldo />
+          {/* Quando integrado à AWS, mostra status de sync; senão, online/offline. */}
+          {situacao === 'autorizado' ? <StatusSync /> : <StatusConexao />}
+          {(situacao === 'autorizado' || situacao === 'super_admin') && (
+            <button
+              type="button"
+              className="voltar"
+              onClick={() => void sair()}
+              aria-label="Sair"
+            >
+              Sair
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* Faixa exclusiva para o super-admin (higovale@gmail.com) ao navegar no painel de uma empresa. */}
+      {mostrarBarraBackoffice && empresaSimulada && (
+        <div className="barra-super-admin" role="region" aria-label="Modo backoffice">
+          <span className="barra-super-admin-info">
+            Painel de <strong>{empresaSimulada.nome}</strong>
+          </span>
           <button
             type="button"
-            className="voltar"
-            onClick={() => void sair()}
-            aria-label="Sair"
+            className="btn btn-secundario btn-compacto"
+            onClick={() => void irParaBackoffice()}
+            disabled={voltandoBackoffice}
           >
-            Sair
+            <Icone nome="voltar" size={15} />
+            {voltandoBackoffice ? 'Voltando...' : 'Voltar ao Backoffice'}
           </button>
-        )}
-      </div>
-    </header>
+        </div>
+      )}
+    </>
   )
 }

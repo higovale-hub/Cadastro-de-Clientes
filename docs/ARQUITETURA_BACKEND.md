@@ -76,3 +76,13 @@ Em [src/aws/empresas.ts](../src/aws/empresas.ts):
 - `criarEmpresaComRecarga()` valida nome, e-mail e pacote antes de escrever na nuvem.
 - Caso a criação do usuário administrador ou da recarga inicial falhe após salvar a empresa, executa **compensação (rollback)** removendo o usuário (se criado) e a empresa, evitando registros órfãos.
 - `recarregarCreditos()` valida quantidade inteira positiva e usa `obterEmpresa(id)` em vez de listar todas as empresas.
+
+---
+
+## 5. Acesso ao Painel da Empresa pelo Backoffice (Exclusivo Super-Admin)
+
+Em [src/aws/auth.tsx](../src/aws/auth.tsx), exclusivamente para a conta mestre `higovale@gmail.com` (`EMAIL_ADMIN_MESTRE`):
+
+- `entrarNoPainelEmpresa(empresaId, nomeEmpresa)`: limpa o IndexedDB local (`limparDadosLocais`), define `empresaId` ativo, sincroniza a empresa/dados da nuvem e alterna `situacao` para `'autorizado'` com papel `'admin_empresa'`, mantendo `ehSuperAdmin = true` e `empresaSimulada` salva em `sessionStorage`.
+- `voltarParaBackoffice()`: envia pendências locais (best-effort), limpa `sessionStorage` e o IndexedDB local (`limparDadosLocais`), e retorna `situacao` para `'super_admin'`.
+- Qualquer outra conta que tentar invocar esses métodos recebe erro de autorização e não visualiza os botões correspondentes em `Backoffice` ou `Header`.

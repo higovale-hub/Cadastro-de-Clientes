@@ -22,6 +22,12 @@ export function Inicio() {
       rota: '/clientes/novo',
     },
     {
+      icone: 'planilha',
+      titulo: 'Cadastro em lote',
+      sub: 'Importar clientes e dívidas via planilha',
+      rota: '/clientes/lote',
+    },
+    {
       icone: 'buscar',
       titulo: 'Buscar cliente',
       sub: 'Por nome ou documento',

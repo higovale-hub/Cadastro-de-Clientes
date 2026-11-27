@@ -3,6 +3,7 @@ import { GuardaAcesso } from './components/GuardaAcesso'
 import { useAuth } from './aws/auth'
 import { Inicio } from './pages/Inicio'
 import { NovoCliente } from './pages/NovoCliente'
+import { CadastroLote } from './pages/CadastroLote'
 import { NovaDivida } from './pages/NovaDivida'
 import { BuscarCliente } from './pages/BuscarCliente'
 import { ListaClientes } from './pages/ListaClientes'
@@ -35,6 +36,7 @@ function RotasEmpresa() {
       <Route path="/empresa/usuarios" element={<UsuariosEmpresa />} />
       <Route path="/" element={<Inicio />} />
       <Route path="/clientes/novo" element={<NovoCliente />} />
+      <Route path="/clientes/lote" element={<CadastroLote />} />
       <Route path="/clientes/:clienteId/dividas/nova" element={<NovaDivida />} />
       <Route path="/clientes/:clienteId/dividas/:dividaId/editar" element={<EditarDivida />} />
       <Route path="/buscar" element={<BuscarCliente />} />

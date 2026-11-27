@@ -19,7 +19,10 @@ vi.mock('../../src/aws/auth', () => ({
   useAuth: () => ({
     situacao: 'offline',
     ehAdminEmpresa: mockEhAdminEmpresa,
+    ehSuperAdmin: false,
+    empresaSimulada: null,
     sair: vi.fn(),
+    voltarParaBackoffice: vi.fn(),
   }),
 }))
 
@@ -29,7 +32,7 @@ describe('Inicio', () => {
     mockEhAdminEmpresa = false
   })
 
-  it('exibe as 3 opções padrão para operador (sem gestão de usuários)', () => {
+  it('exibe as 4 opções padrão para operador (incluindo Cadastro em lote, sem gestão de usuários)', () => {
     render(
       <MemoryRouter>
         <Inicio />
@@ -37,6 +40,7 @@ describe('Inicio', () => {
     )
 
     expect(screen.getByText('Cadastrar novo cliente')).toBeInTheDocument()
+    expect(screen.getByText('Cadastro em lote')).toBeInTheDocument()
     expect(screen.getByText('Buscar cliente')).toBeInTheDocument()
     expect(screen.getByText('Ver lista de clientes')).toBeInTheDocument()
     expect(screen.queryByText('Usuários da empresa')).not.toBeInTheDocument()
@@ -63,6 +67,9 @@ describe('Inicio', () => {
 
     await user.click(screen.getByRole('button', { name: /Cadastrar novo cliente/i }))
     expect(mockNavigate).toHaveBeenCalledWith('/clientes/novo')
+
+    await user.click(screen.getByRole('button', { name: /Cadastro em lote/i }))
+    expect(mockNavigate).toHaveBeenCalledWith('/clientes/lote')
 
     const cardBuscar = screen.getByRole('button', { name: /Buscar cliente/i })
     cardBuscar.focus()

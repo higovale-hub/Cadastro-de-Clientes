@@ -25,7 +25,7 @@ npm run preview   # serve o build localmente para teste
 ## O que já funciona (Fase 1)
 
 - **Tela inicial** com as três opções: cadastrar, buscar e ver lista.
-- **Cadastro de cliente** (nome e telefone obrigatórios; documento, e-mail e endereço opcionais).
+- **Cadastro de cliente** (nome e telefone obrigatórios; documento, e-mail e endereço opcionais) e **Cadastro em lote** por planilha (`.xlsx`, `.csv`, `.ods`) com múltiplas dívidas e relatório de sucessos/erros (ver `docs/CADASTRO_EM_LOTE.md`).
 - **Vincular dívida** com valor total, número de parcelas, dia de vencimento e data do primeiro pagamento, com **prévia das parcelas** em tempo real.
 - **Recorrência**: parcelas mensais no dia escolhido; se o dia não existe no mês, usa o último dia do mês.
 - **Busca** por nome (fuzzy, até 10 resultados) ou documento.

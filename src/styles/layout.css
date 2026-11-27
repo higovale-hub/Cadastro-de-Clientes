@@ -227,3 +227,28 @@
 .detalhe-linha .icone-svg {
   color: var(--primaria);
 }
+
+/* Faixa de navegação exclusiva do super-admin dentro do painel de uma empresa */
+.barra-super-admin {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 20px;
+  background: var(--primaria-suave);
+  border-bottom: 1px solid var(--primaria-borda);
+  color: var(--primaria-hover);
+  font-size: 13px;
+}
+.barra-super-admin-info {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 480px) {
+  .barra-super-admin {
+    padding: 8px 14px;
+  }
+}

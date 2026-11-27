@@ -13,10 +13,11 @@ import {
 } from '../aws/empresas'
 import { formatBRL } from '../domain/money'
 
-// Painel do super-admin: lista empresas com usuários, clientes e saldo, e
-// permite recarregar créditos. Só o e-mail mestre acessa.
+// Painel do super-admin: lista empresas com usuários, clientes e saldo,
+// permite recarregar créditos e (exclusivamente para o e-mail mestre)
+// entrar diretamente no painel da empresa.
 export function Backoffice() {
-  const { ehSuperAdmin, situacao } = useAuth()
+  const { ehSuperAdmin, situacao, entrarNoPainelEmpresa } = useAuth()
   const navigate = useNavigate()
   const [itens, setItens] = useState<EmpresaResumo[]>([])
   const [carregando, setCarregando] = useState(true)
@@ -27,6 +28,7 @@ export function Backoffice() {
     nome: string
   } | null>(null)
   const [recarregando, setRecarregando] = useState(false)
+  const [abrindoEmpresaId, setAbrindoEmpresaId] = useState<string | null>(null)
 
   const carregar = useCallback(async () => {
     setCarregando(true)
@@ -66,6 +68,19 @@ export function Backoffice() {
       setErro(e instanceof Error ? e.message : 'Erro ao recarregar.')
     } finally {
       setRecarregando(false)
+    }
+  }
+
+  async function abrirPainelEmpresa(id: string, nome: string) {
+    setErro(null)
+    setAbrindoEmpresaId(id)
+    try {
+      await entrarNoPainelEmpresa(id, nome)
+      navigate('/', { replace: true })
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Erro ao abrir painel da empresa.')
+    } finally {
+      setAbrindoEmpresaId(null)
     }
   }
 
@@ -122,46 +137,62 @@ export function Backoffice() {
           <div className="vazio">Nenhuma empresa cadastrada ainda.</div>
         )}
 
-        {itens.map((item) => (
-          <div key={item.empresa.id} className="card">
-            <div className="card-cabecalho">
-              <div className="card-cabecalho-principal">
-                <strong>{item.empresa.nome}</strong>
-                {item.empresa.documento && (
-                  <div className="detalhe">{item.empresa.documento}</div>
-                )}
-                <div className="detalhe-linha">
-                  <span className="item-linha-icone">
-                    <Icone nome="usuarios" size={14} />
-                    {item.qtdUsuarios} usuário(s)
-                  </span>
-                  <span>·</span>
-                  <span className="item-linha-icone">
-                    <Icone nome="usuario" size={14} />
-                    {item.qtdClientes} cliente(s)
-                  </span>
+        {itens.map((item) => {
+          const abrindoEsta = abrindoEmpresaId === item.empresa.id
+          return (
+            <div key={item.empresa.id} className="card">
+              <div className="card-cabecalho">
+                <div className="card-cabecalho-principal">
+                  <strong>{item.empresa.nome}</strong>
+                  {item.empresa.documento && (
+                    <div className="detalhe">{item.empresa.documento}</div>
+                  )}
+                  <div className="detalhe-linha">
+                    <span className="item-linha-icone">
+                      <Icone nome="usuarios" size={14} />
+                      {item.qtdUsuarios} usuário(s)
+                    </span>
+                    <span>·</span>
+                    <span className="item-linha-icone">
+                      <Icone nome="usuario" size={14} />
+                      {item.qtdClientes} cliente(s)
+                    </span>
+                  </div>
+                </div>
+                <div className="valor">
+                  Saldo
+                  <br />
+                  <strong>{item.empresa.saldoCreditos}</strong>
+                  <div className="detalhe">
+                    ≈ {formatBRL(item.empresa.saldoCreditos * PRECO_REFERENCIA_POR_CREDITO)}
+                  </div>
                 </div>
               </div>
-              <div className="valor">
-                Saldo
-                <br />
-                <strong>{item.empresa.saldoCreditos}</strong>
-                <div className="detalhe">
-                  ≈ {formatBRL(item.empresa.saldoCreditos * PRECO_REFERENCIA_POR_CREDITO)}
-                </div>
+              <div className="botoes espaco-topo-sm">
+                {ehSuperAdmin && (
+                  <button
+                    className="btn btn-primario btn-bloco"
+                    disabled={abrindoEmpresaId !== null}
+                    onClick={() => void abrirPainelEmpresa(item.empresa.id, item.empresa.nome)}
+                  >
+                    <Icone nome="entrar" size={18} />
+                    {abrindoEsta ? 'Abrindo...' : 'Acessar painel'}
+                  </button>
+                )}
+                <button
+                  className="btn btn-sucesso btn-bloco"
+                  disabled={abrindoEmpresaId !== null}
+                  onClick={() =>
+                    setEmpresaParaRecarregar({ id: item.empresa.id, nome: item.empresa.nome })
+                  }
+                >
+                  <Icone nome="adicionar" size={18} />
+                  Recarregar créditos
+                </button>
               </div>
             </div>
-            <button
-              className="btn btn-sucesso btn-bloco espaco-topo-sm"
-              onClick={() =>
-                setEmpresaParaRecarregar({ id: item.empresa.id, nome: item.empresa.nome })
-              }
-            >
-              <Icone nome="adicionar" size={18} />
-              Recarregar créditos
-            </button>
-          </div>
-        ))}
+          )
+        })}
       </div>
       {toast && <Toast mensagem={toast} onFechar={() => setToast(null)} />}
       {empresaParaRecarregar && (

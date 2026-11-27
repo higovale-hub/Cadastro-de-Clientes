@@ -52,6 +52,7 @@ Barra fixa superior dividida em `.header-esquerda` (botão voltar + título) e `
 
 - O `<h1>` possui `min-width: 0` com truncamento por reticências (`text-overflow: ellipsis`) e atributo `title` com o texto completo.
 - Em telas `<= 480px`: o botão voltar compacta para apenas a seta (`←`), e o selo de status compacta para o indicador colorido, mantendo o popover completo acessível ao toque e evitando scroll horizontal.
+- **Faixa de retorno ao Backoffice (`.barra-super-admin`):** renderizada exclusivamente para a conta `higovale@gmail.com` (`ehSuperAdmin && empresaSimulada`) quando ela entra no painel de uma empresa a partir do Backoffice, exibindo o nome da empresa atual e o botão **Voltar ao Backoffice**.
 
 ---
 

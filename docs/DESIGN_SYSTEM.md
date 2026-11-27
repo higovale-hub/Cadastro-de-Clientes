@@ -30,4 +30,4 @@ Todos os controles de interface utilizam `<Icone nome="..." />` em vez de emojis
 - **Acessibilidade:**
   - Sem `label` → `aria-hidden="true"` (ícone decorativo ao lado de texto).
   - Com `label` → `role="img"` e `aria-label={label}` (ícone informativo isolado).
-- **Ícones disponíveis:** `adicionar`, `buscar`, `lista`, `usuarios`, `usuario`, `editar`, `telefone`, `whatsapp`, `mensagem`, `documento`, `endereco`, `credito`, `cadeado`, `relatorio`, `download`, `alerta`, `sucesso`, `voltar`, `avancar`.
+- **Ícones disponíveis:** `adicionar`, `buscar`, `lista`, `usuarios`, `usuario`, `editar`, `telefone`, `whatsapp`, `mensagem`, `documento`, `endereco`, `credito`, `cadeado`, `relatorio`, `download`, `alerta`, `sucesso`, `voltar`, `avancar`, `entrar`, `upload`, `planilha`.

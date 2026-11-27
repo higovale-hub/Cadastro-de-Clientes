@@ -3,15 +3,21 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { Header } from '../../src/components/Header'
-import type { SituacaoAuth } from '../../src/aws/auth'
+import type { EmpresaSimulada, SituacaoAuth } from '../../src/aws/auth'
 
 const mockSair = vi.fn()
+const mockVoltarParaBackoffice = vi.fn()
 let mockSituacao: SituacaoAuth = 'offline'
+let mockEhSuperAdmin = false
+let mockEmpresaSimulada: EmpresaSimulada | null = null
 
 vi.mock('../../src/aws/auth', () => ({
   useAuth: () => ({
     situacao: mockSituacao,
     sair: mockSair,
+    ehSuperAdmin: mockEhSuperAdmin,
+    empresaSimulada: mockEmpresaSimulada,
+    voltarParaBackoffice: mockVoltarParaBackoffice,
   }),
 }))
 
@@ -30,7 +36,10 @@ vi.mock('../../src/components/StatusConexao', () => ({
 describe('Header', () => {
   beforeEach(() => {
     mockSair.mockReset()
+    mockVoltarParaBackoffice.mockReset().mockResolvedValue(undefined)
     mockSituacao = 'offline'
+    mockEhSuperAdmin = false
+    mockEmpresaSimulada = null
   })
 
   it('renderiza título e exibe o botão Voltar apenas quando mostrarVoltar é true', () => {
@@ -76,8 +85,42 @@ describe('Header', () => {
     )
 
     expect(screen.getByTestId('status-sync')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Voltar ao Backoffice/i })).not.toBeInTheDocument()
+
     const btnSair = screen.getByRole('button', { name: 'Sair' })
     await user.click(btnSair)
     expect(mockSair).toHaveBeenCalledTimes(1)
+  })
+
+  it('exibe a faixa de retorno ao Backoffice somente para o super-admin dentro de uma empresa', async () => {
+    const user = userEvent.setup()
+    mockSituacao = 'autorizado'
+    mockEhSuperAdmin = true
+    mockEmpresaSimulada = { id: 'emp-1', nome: 'Loja do João' }
+
+    render(
+      <MemoryRouter>
+        <Header titulo="Controle de Clientes" />
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByText(/Loja do João/)).toBeInTheDocument()
+    const btnVoltarBackoffice = screen.getByRole('button', { name: /Voltar ao Backoffice/i })
+    await user.click(btnVoltarBackoffice)
+    expect(mockVoltarParaBackoffice).toHaveBeenCalledTimes(1)
+  })
+
+  it('não exibe a faixa de Backoffice para usuários comuns mesmo se empresaSimulada existir', () => {
+    mockSituacao = 'autorizado'
+    mockEhSuperAdmin = false
+    mockEmpresaSimulada = { id: 'emp-1', nome: 'Loja do João' }
+
+    render(
+      <MemoryRouter>
+        <Header titulo="Controle de Clientes" />
+      </MemoryRouter>,
+    )
+
+    expect(screen.queryByRole('button', { name: /Voltar ao Backoffice/i })).not.toBeInTheDocument()
   })
 })

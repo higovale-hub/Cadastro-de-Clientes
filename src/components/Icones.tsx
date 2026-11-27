@@ -20,6 +20,9 @@ export type NomeIcone =
   | 'sucesso'
   | 'voltar'
   | 'avancar'
+  | 'entrar'
+  | 'upload'
+  | 'planilha'
 
 export interface IconeProps {
   /** Identificador do ícone no catálogo. */
@@ -149,6 +152,28 @@ const CAMINHOS: Record<NomeIcone, ReactNode> = {
   avancar: (
     <>
       <path d="m9 18 6-6-6-6" />
+    </>
+  ),
+  entrar: (
+    <>
+      <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+      <path d="m10 17 5-5-5-5" />
+      <path d="M15 12H3" />
+    </>
+  ),
+  upload: (
+    <>
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <path d="m17 8-5-5-5 5" />
+      <path d="M12 3v12" />
+    </>
+  ),
+  planilha: (
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <path d="M3 9h18" />
+      <path d="M3 15h18" />
+      <path d="M9 3v18" />
     </>
   ),
 }
