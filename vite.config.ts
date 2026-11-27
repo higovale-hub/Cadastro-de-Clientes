@@ -26,8 +26,9 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg'],
+      includeAssets: ['favicon.svg', 'apple-touch-icon-v2.png'],
       manifest: {
+        id: '/',
         name: 'Controle de Clientes',
         short_name: 'Clientes',
         description: 'Cadastro e controle de clientes e dívidas (offline-first)',
@@ -35,20 +36,23 @@ export default defineConfig({
         background_color: '#f3f7f5',
         display: 'standalone',
         start_url: '/',
+        scope: '/',
         lang: 'pt-BR',
         icons: [
           {
-            src: 'icon-192.png',
+            src: 'icon-192-v2.png',
             sizes: '192x192',
             type: 'image/png',
+            purpose: 'any',
           },
           {
-            src: 'icon-512.png',
+            src: 'icon-512-v2.png',
             sizes: '512x512',
             type: 'image/png',
+            purpose: 'any',
           },
           {
-            src: 'icon-512.png',
+            src: 'icon-512-maskable-v2.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',
@@ -56,6 +60,7 @@ export default defineConfig({
         ],
       },
       workbox: {
+        cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
       },
     }),
