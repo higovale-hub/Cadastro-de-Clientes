@@ -4,6 +4,7 @@ import { StatusConexao } from './StatusConexao'
 import { StatusSync } from './StatusSync'
 import { SeloSaldo } from './SeloSaldo'
 import { Icone } from './Icones'
+import { LogoMarca } from './LogoMarca'
 import { useAuth } from '../aws/auth'
 
 export interface HeaderProps {
@@ -35,7 +36,7 @@ export function Header({ titulo, mostrarVoltar }: HeaderProps) {
     <>
       <header className="app-header">
         <div className="header-esquerda">
-          {mostrarVoltar && (
+          {mostrarVoltar ? (
             <button
               type="button"
               className="voltar"
@@ -45,6 +46,8 @@ export function Header({ titulo, mostrarVoltar }: HeaderProps) {
               <Icone nome="voltar" size={16} />
               <span className="voltar-texto">Voltar</span>
             </button>
+          ) : (
+            <LogoMarca size={30} className="header-logo" />
           )}
           <h1 title={titulo}>{titulo}</h1>
         </div>

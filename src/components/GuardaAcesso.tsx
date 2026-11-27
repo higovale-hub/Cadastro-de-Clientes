@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useAuth } from '../aws/auth'
 import { Login } from '../pages/Login'
+import { LogoMarca } from './LogoMarca'
 
 // Decide o que renderizar conforme a situação de autenticação:
 // - 'carregando': tela de carregamento.
@@ -15,7 +16,10 @@ export function GuardaAcesso({ children }: { children: ReactNode }) {
     return (
       <>
         <header className="app-header">
-          <h1>Controle de Clientes</h1>
+          <div className="header-esquerda">
+            <LogoMarca size={30} className="header-logo" />
+            <h1>Controle de Clientes</h1>
+          </div>
         </header>
         <div className="container">
           <div className="vazio">Carregando...</div>

@@ -13,14 +13,21 @@ O arquivo de entrada `src/styles.css` importa os módulos em ordem determinísti
 
 | Token | Valor | Uso |
 |---|---|---|
-| `--primaria` / `--primaria-hover` | `#047857` / `#065f46` | Cor principal verde esmeralda, cabeçalho, botões primários e foco |
-| `--primaria-suave` / `--primaria-borda` | `#ecfdf5` / `#a7f3d0` | Fundos suaves, destaque de ícones de menu e seleções |
+| `--floresta` / `--primaria` / `--primaria-clara` | `#04392b` / `#047857` / `#10b981` | Espectro oficial do logo (verde floresta → esmeralda) |
+| `--gradiente-marca` | `linear-gradient(135deg, #04392b 0%, #047857 52%, #10b981 100%)` | Cabeçalho, botões primários, destaque de ícones no hover |
+| `--gradiente-marca-escuro` | `linear-gradient(135deg, #04392b 0%, #065f46 100%)` | Barra/pílula inferior de feedback (`.toast`) e controles escuros |
+| `--gradiente-suave` / `--primaria-borda` | `#ecfdf5 → #d1fae5` / `#a7f3d0` | Fundos suaves, ícones do menu e faixa super-admin |
 | `--verde` / `--verde-bg` | `#059669` / `#ecfdf5` | Quitada, sucesso, baixa e recarga |
 | `--amarelo` / `--amarelo-bg` | `#b45309` / `#fffbeb` | Parcelas a vencer |
 | `--vermelho` / `--vermelho-bg` | `#dc2626` / `#fef2f2` | Vencida, erro, ação destrutiva, saldo baixo |
-| `--texto` / `--cinza-texto` | `#0f172a` / `#64748b` | Texto primário e secundário (escala Slate) |
-| `--cinza-borda` / `--cinza-bg` | `#e2e8f0` / `#f4f7f6` | Bordas sutis e fundo de página clean |
+| `--texto` / `--cinza-texto` | `#0d1f18` / `#52685f` | Neutros grafite-esmeralda (sem subtom azul) |
+| `--cinza-borda` / `--cinza-bg` | `#dce5e1` / `#f3f7f5` | Bordas sutis e fundo de página clean |
 | `--radius` / `--radius-sm` | `16px` / `10px` | Arredondamento moderno de cards, modais, inputs e botões |
+
+## Marca oficial (`src/components/LogoMarca.tsx` e `public/favicon.svg`)
+
+- Squircle verde-floresta → esmeralda com borda chanfrada de vidro, reflexo superior translúcido e silhueta de cliente fluindo em check branco.
+- Usado no `Header`, tela de `Login`, `CriarConta`, `GuardaAcesso`, `public/favicon.svg` e gerado em `public/icon-192.png` / `public/icon-512.png` via `node scripts/gerar-icones.mjs`.
 
 ## Catálogo de ícones SVG (`src/components/Icones.tsx`)
 

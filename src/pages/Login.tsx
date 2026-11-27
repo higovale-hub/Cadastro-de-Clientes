@@ -1,6 +1,6 @@
 import { useAuth } from '../aws/auth'
 import { authMode, trocarUsuarioDev } from '../aws/authProvider'
-import { Icone } from '../components/Icones'
+import { LogoMarca } from '../components/LogoMarca'
 
 // Tela de login. Mostrada quando o usuário está deslogado. No modo dev
 // (simulação) oferece atalhos de login. No modo real, "Entrar com Google".
@@ -17,12 +17,15 @@ export function Login() {
   return (
     <>
       <header className="app-header">
-        <h1>Controle de Clientes</h1>
+        <div className="header-esquerda">
+          <LogoMarca size={30} className="header-logo" />
+          <h1>Controle de Clientes</h1>
+        </div>
       </header>
       <div className="container">
-        <div className="card card-centralizado">
-          <div className="card-icone-destaque">
-            <Icone nome="cadeado" size={28} />
+        <div className="card card-centralizado card-login">
+          <div className="login-logo-wrap">
+            <LogoMarca size={72} label="Logo Controle de Clientes" className="login-logo" />
           </div>
           <h2 className="titulo-card-login">Entrar</h2>
           <p className="detalhe">

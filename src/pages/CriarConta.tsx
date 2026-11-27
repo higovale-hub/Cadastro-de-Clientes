@@ -5,6 +5,7 @@ import { mascararDocumento, rotuloTipoDocumento } from '../domain/mascaras'
 import { validarDocumento } from '../domain/validacoes'
 import { useAuth } from '../aws/auth'
 import { Icone } from '../components/Icones'
+import { LogoMarca } from '../components/LogoMarca'
 
 // Criação de empresa pelo usuário já autenticado (Opção C).
 // O usuário logou com Google mas ainda não pertence a nenhuma empresa
@@ -57,7 +58,10 @@ export function CriarConta() {
   return (
     <>
       <header className="app-header">
-        <h1>Criar conta da empresa</h1>
+        <div className="header-esquerda">
+          <LogoMarca size={30} className="header-logo" />
+          <h1>Criar conta da empresa</h1>
+        </div>
         <button className="voltar" onClick={() => void sair()} aria-label="Sair">
           Sair
         </button>

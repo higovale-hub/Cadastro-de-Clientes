@@ -13,6 +13,17 @@
   max-width: 440px;
   margin: 24px auto;
 }
+.card-login {
+  border-top: 3px solid var(--primaria-clara);
+}
+.login-logo-wrap {
+  display: grid;
+  place-items: center;
+  margin: 0 auto 14px;
+}
+.login-logo {
+  filter: drop-shadow(0 8px 16px rgba(4, 57, 43, 0.22));
+}
 .card-aviso {
   display: flex;
   align-items: flex-start;
@@ -40,7 +51,7 @@
   height: 60px;
   margin: 0 auto 14px;
   border-radius: 18px;
-  background: var(--primaria-suave);
+  background: var(--gradiente-suave);
   border: 1px solid var(--primaria-borda);
   color: var(--primaria);
   display: grid;
@@ -142,13 +153,14 @@
   box-shadow: 0 0 0 3px var(--primaria-ring);
 }
 .btn-primario {
-  background: var(--primaria);
+  background: var(--gradiente-marca);
+  border-color: rgba(255, 255, 255, 0.16);
   color: #fff;
-  box-shadow: 0 1px 3px rgba(4, 120, 87, 0.25);
+  box-shadow: 0 2px 6px rgba(4, 57, 43, 0.24);
 }
 .btn-primario:hover:not(:disabled) {
-  background: var(--primaria-hover);
-  box-shadow: 0 4px 12px rgba(4, 120, 87, 0.22);
+  background: var(--gradiente-marca-hover);
+  box-shadow: 0 6px 14px rgba(4, 57, 43, 0.26);
 }
 .btn-secundario {
   background: var(--superficie);
@@ -168,12 +180,13 @@
   background: var(--vermelho-hover);
 }
 .btn-sucesso {
-  background: var(--verde);
+  background: linear-gradient(135deg, var(--primaria) 0%, var(--primaria-clara) 100%);
+  border-color: rgba(255, 255, 255, 0.16);
   color: #fff;
-  box-shadow: 0 1px 3px rgba(5, 150, 105, 0.22);
+  box-shadow: 0 2px 6px rgba(5, 150, 105, 0.24);
 }
 .btn-sucesso:hover:not(:disabled) {
-  background: var(--verde-hover);
+  background: linear-gradient(135deg, var(--primaria-hover) 0%, var(--verde) 100%);
 }
 .btn-bloco {
   width: 100%;
@@ -319,19 +332,20 @@
   color: var(--cinza-texto);
 }
 
-/* Toast */
+/* Toast (barra inferior de feedback) */
 .toast {
   position: fixed;
   bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
-  background: var(--texto);
+  background: var(--gradiente-marca-escuro);
+  border: 1px solid rgba(167, 243, 208, 0.28);
   color: #fff;
   padding: 12px 20px;
   border-radius: 999px;
   font-size: 14px;
   font-weight: 500;
-  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.25);
+  box-shadow: 0 10px 25px rgba(4, 57, 43, 0.3);
   z-index: 50;
 }
 
@@ -357,13 +371,13 @@
   transform: scale(0.94);
 }
 .btn-icone-ligar {
-  background: var(--primaria);
+  background: var(--gradiente-marca);
 }
 .btn-icone-whatsapp {
   background: #16a34a;
 }
 .btn-icone-sms {
-  background: var(--texto-secundario);
+  background: var(--gradiente-marca-escuro);
 }
 
 /* Modal */
@@ -380,7 +394,7 @@
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.48);
+  background: rgba(4, 57, 43, 0.45);
   backdrop-filter: blur(4px);
   display: grid;
   place-items: center;
