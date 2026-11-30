@@ -3,9 +3,15 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { Inicio } from '../../src/pages/Inicio'
+import type { VencimentoDoDia } from '../../src/domain/notificacoes'
 
 const mockNavigate = vi.fn()
 let mockEhAdminEmpresa = false
+let mockVencimentosHoje: VencimentoDoDia[] = []
+
+vi.mock('dexie-react-hooks', () => ({
+  useLiveQuery: () => mockVencimentosHoje,
+}))
 
 vi.mock('react-router-dom', async () => {
   const atual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
@@ -30,6 +36,7 @@ describe('Inicio', () => {
   beforeEach(() => {
     mockNavigate.mockReset()
     mockEhAdminEmpresa = false
+    mockVencimentosHoje = []
   })
 
   it('exibe as 4 opções padrão para operador (incluindo Cadastro em lote, sem gestão de usuários)', () => {
@@ -75,5 +82,31 @@ describe('Inicio', () => {
     cardBuscar.focus()
     await user.keyboard('{Enter}')
     expect(mockNavigate).toHaveBeenCalledWith('/buscar')
+  })
+
+  it('exibe banner de aviso quando há dívidas vencendo hoje e navega para o cliente ao clicar', async () => {
+    const user = userEvent.setup()
+    mockVencimentosHoje = [
+      {
+        parcelaId: 'p1',
+        dividaId: 'd1',
+        clienteId: 'cli-42',
+        clienteNome: 'Pedro Santos',
+        recorrente: false,
+        numeroParcela: 2,
+        valor: 250,
+        vencimento: '2026-05-10',
+      },
+    ]
+
+    render(
+      <MemoryRouter>
+        <Inicio />
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByText(/1 dívida vence hoje/i)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Pedro Santos/i }))
+    expect(mockNavigate).toHaveBeenCalledWith('/clientes/cli-42')
   })
 })

@@ -1,5 +1,6 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { GuardaAcesso } from './components/GuardaAcesso'
+import { MonitorNotificacoesVencimento } from './components/MonitorNotificacoesVencimento'
 import { useAuth } from './aws/auth'
 import { Inicio } from './pages/Inicio'
 import { NovoCliente } from './pages/NovoCliente'
@@ -32,20 +33,23 @@ function RotasBackoffice() {
 // Rotas do app da empresa (operador / admin_empresa).
 function RotasEmpresa() {
   return (
-    <Routes>
-      <Route path="/empresa/usuarios" element={<UsuariosEmpresa />} />
-      <Route path="/" element={<Inicio />} />
-      <Route path="/clientes/novo" element={<NovoCliente />} />
-      <Route path="/clientes/lote" element={<CadastroLote />} />
-      <Route path="/clientes/:clienteId/dividas/nova" element={<NovaDivida />} />
-      <Route path="/clientes/:clienteId/dividas/:dividaId/editar" element={<EditarDivida />} />
-      <Route path="/buscar" element={<BuscarCliente />} />
-      <Route path="/clientes" element={<ListaClientes />} />
-      <Route path="/clientes/:clienteId" element={<PaginaCliente />} />
-      <Route path="/clientes/:clienteId/editar" element={<EditarCliente />} />
-      {/* Qualquer rota desconhecida redireciona para o início, evitando tela em branco. */}
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <>
+      <MonitorNotificacoesVencimento />
+      <Routes>
+        <Route path="/empresa/usuarios" element={<UsuariosEmpresa />} />
+        <Route path="/" element={<Inicio />} />
+        <Route path="/clientes/novo" element={<NovoCliente />} />
+        <Route path="/clientes/lote" element={<CadastroLote />} />
+        <Route path="/clientes/:clienteId/dividas/nova" element={<NovaDivida />} />
+        <Route path="/clientes/:clienteId/dividas/:dividaId/editar" element={<EditarDivida />} />
+        <Route path="/buscar" element={<BuscarCliente />} />
+        <Route path="/clientes" element={<ListaClientes />} />
+        <Route path="/clientes/:clienteId" element={<PaginaCliente />} />
+        <Route path="/clientes/:clienteId/editar" element={<EditarCliente />} />
+        {/* Qualquer rota desconhecida redireciona para o início, evitando tela em branco. */}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </>
   )
 }
 

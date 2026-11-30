@@ -55,6 +55,7 @@ export interface DividaRemota {
   numeroParcelas: number
   diaVencimento: number
   primeiraData: string
+  recorrente?: boolean | null
   status: 'ativa' | 'quitada'
   criadoEm: string
   atualizadoEm: string

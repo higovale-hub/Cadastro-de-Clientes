@@ -3,6 +3,7 @@ import type { Cliente, Divida, Parcela, Pagamento, ConsumoCredito, DelecaoPenden
 import { normalizarTexto, apenasDigitos, pontuarNome } from '../domain/text'
 import {
   gerarParcelas,
+  gerarProximaParcelaRecorrente,
   parcelaVencida,
   totalEmAberto,
   proximoVencimento,
@@ -13,7 +14,8 @@ import {
 } from '../domain/parcelas'
 import { reaisToCentavos, centavosToReais } from '../domain/money'
 import { todayISO } from '../domain/dates'
-import { exigirEmpresaAtiva } from './tenant'
+import { listarVencimentosDoDia, type VencimentoDoDia } from '../domain/notificacoes'
+import { exigirEmpresaAtiva, obterEmpresaAtivaId } from './tenant'
 import { agendarSync } from '../aws/sync'
 
 function novoId(): string {
@@ -168,6 +170,7 @@ export interface DadosDivida {
   numeroParcelas: number
   diaVencimento: number
   primeiraData: string // YYYY-MM-DD
+  recorrente?: boolean
 }
 
 export async function criarDivida(clienteId: string, dados: DadosDivida): Promise<Divida> {
@@ -178,15 +181,18 @@ export async function criarDivida(clienteId: string, dados: DadosDivida): Promis
   }
 
   const agora = agoraISO()
+  const ehRecorrente = Boolean(dados.recorrente)
+  const numeroParcelas = ehRecorrente ? 1 : dados.numeroParcelas
   const divida: Divida = {
     id: novoId(),
     empresaId,
     clienteId,
     descricao: dados.descricao?.trim() || undefined,
     valorTotal: dados.valorTotal,
-    numeroParcelas: dados.numeroParcelas,
+    numeroParcelas,
     diaVencimento: dados.diaVencimento,
     primeiraData: dados.primeiraData,
+    recorrente: ehRecorrente || undefined,
     status: 'ativa',
     criadoEm: agora,
     atualizadoEm: agora,
@@ -195,7 +201,7 @@ export async function criarDivida(clienteId: string, dados: DadosDivida): Promis
 
   const entradas = gerarParcelas({
     valorTotal: dados.valorTotal,
-    numeroParcelas: dados.numeroParcelas,
+    numeroParcelas,
     diaVencimento: dados.diaVencimento,
     primeiraData: dados.primeiraData,
   })
@@ -252,17 +258,23 @@ export async function listarParcelasDoCliente(clienteId: string): Promise<Parcel
 
 // ---------- Baixa de parcela / dívida ----------
 
-export async function baixarParcela(parcelaId: string, dataPagamentoISO?: string): Promise<void> {
+export async function baixarParcela(
+  parcelaId: string,
+  dataPagamentoISO?: string,
+): Promise<Parcela | null> {
   const empresaId = exigirEmpresaAtiva()
+  let proximaGerada: Parcela | null = null
+
   await db.transaction('rw', db.parcelas, db.dividas, db.pagamentos, async () => {
     const parcela = await db.parcelas.get(parcelaId)
     if (!parcela || parcela.empresaId !== empresaId || parcela.status === 'paga') return
 
-    const dataPagamento = dataPagamentoISO ?? agoraISO()
+    const agora = agoraISO()
+    const dataPagamento = dataPagamentoISO ?? agora
     await db.parcelas.update(parcelaId, {
       status: 'paga',
       pagoEm: dataPagamento,
-      atualizadoEm: agoraISO(),
+      atualizadoEm: agora,
       syncStatus: 'local',
     })
 
@@ -278,10 +290,52 @@ export async function baixarParcela(parcelaId: string, dataPagamentoISO?: string
     }
     await db.pagamentos.add(pagamento)
 
+    const divida = await db.dividas.get(parcela.dividaId)
+    if (divida?.recorrente && divida.status === 'ativa') {
+      const parcelasDivida = await db.parcelas
+        .where('dividaId')
+        .equals(parcela.dividaId)
+        .filter((p) => p.empresaId === empresaId)
+        .toArray()
+      const temOutraAberta = parcelasDivida.some((p) => p.status === 'aberta')
+      if (!temOutraAberta) {
+        const maiorNumero = parcelasDivida.reduce(
+          (max, p) => Math.max(max, p.numero),
+          parcela.numero,
+        )
+        const proxEntrada = gerarProximaParcelaRecorrente({
+          valorMensalidade: divida.valorTotal,
+          diaVencimento: divida.diaVencimento,
+          vencimentoAnterior: parcela.vencimento,
+          numeroAnterior: maiorNumero,
+        })
+        proximaGerada = {
+          id: novoId(),
+          empresaId: parcela.empresaId,
+          dividaId: parcela.dividaId,
+          clienteId: parcela.clienteId,
+          numero: proxEntrada.numero,
+          valor: proxEntrada.valor,
+          vencimento: proxEntrada.vencimento,
+          status: 'aberta',
+          atualizadoEm: agora,
+          syncStatus: 'local',
+        }
+        await db.parcelas.add(proximaGerada)
+        await db.dividas.update(parcela.dividaId, {
+          numeroParcelas: parcelasDivida.length + 1,
+          atualizadoEm: agora,
+          syncStatus: 'local',
+        })
+      }
+      return
+    }
+
     await atualizarStatusDividaSePaga(parcela.dividaId)
   })
 
   agendarSync()
+  return proximaGerada
 }
 
 export async function baixarDividaInteira(dividaId: string, dataPagamentoISO?: string): Promise<void> {
@@ -352,6 +406,7 @@ export interface DadosEdicaoDivida {
   numeroParcelasAbertas: number
   diaVencimento: number
   primeiraData: string
+  recorrente?: boolean
 }
 
 export async function editarDivida(dividaId: string, dados: DadosEdicaoDivida): Promise<void> {
@@ -370,6 +425,9 @@ export async function editarDivida(dividaId: string, dados: DadosEdicaoDivida): 
 
     const resumo = resumirParaEdicao(parcelas)
     const agora = agoraISO()
+    const ehRecorrente =
+      dados.recorrente !== undefined ? dados.recorrente : Boolean(divida.recorrente)
+    const numeroParcelasAbertas = ehRecorrente ? 1 : dados.numeroParcelasAbertas
 
     if (abertas.length > 0) {
       await db.parcelas.bulkDelete(abertas.map((p) => p.id))
@@ -385,10 +443,10 @@ export async function editarDivida(dividaId: string, dados: DadosEdicaoDivida): 
     }
 
     const entradas =
-      dados.numeroParcelasAbertas > 0
+      numeroParcelasAbertas > 0
         ? gerarParcelasAbertasEditadas({
             novoValorAberto: dados.novoValorAberto,
-            numeroParcelasAbertas: dados.numeroParcelasAbertas,
+            numeroParcelasAbertas,
             diaVencimento: dados.diaVencimento,
             primeiraData: dados.primeiraData,
             numeroInicial: resumo.maiorNumeroPago + 1,
@@ -411,14 +469,18 @@ export async function editarDivida(dividaId: string, dados: DadosEdicaoDivida): 
 
     const novoTotalCentavos =
       reaisToCentavos(resumo.totalPago) + reaisToCentavos(dados.novoValorAberto)
+    const valorTotal = ehRecorrente
+      ? dados.novoValorAberto
+      : centavosToReais(novoTotalCentavos)
     const totalParcelas = pagas.length + novasParcelas.length
     const novoStatus = novasParcelas.length === 0 ? 'quitada' : 'ativa'
 
     await db.dividas.update(dividaId, {
       descricao: dados.descricao?.trim() || undefined,
-      valorTotal: centavosToReais(novoTotalCentavos),
+      valorTotal,
       numeroParcelas: totalParcelas,
       diaVencimento: dados.diaVencimento,
+      recorrente: ehRecorrente,
       status: novoStatus,
       atualizadoEm: agora,
       syncStatus: 'local',
@@ -480,6 +542,21 @@ export async function montarListaClientes(): Promise<ItemLista[]> {
   })
 
   return itens
+}
+
+// ---------- Vencimentos do dia (notificações) ----------
+
+export async function listarVencimentosHoje(hojeISO = todayISO()): Promise<VencimentoDoDia[]> {
+  const empresaId = obterEmpresaAtivaId()
+  if (!empresaId) return []
+
+  const [clientes, dividas, parcelas] = await Promise.all([
+    db.clientes.where('empresaId').equals(empresaId).toArray(),
+    db.dividas.where('empresaId').equals(empresaId).toArray(),
+    db.parcelas.where('empresaId').equals(empresaId).toArray(),
+  ])
+
+  return listarVencimentosDoDia(clientes, dividas, parcelas, hojeISO)
 }
 
 // ---------- Saldo da empresa ativa (para a UI) ----------

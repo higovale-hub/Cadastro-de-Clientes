@@ -74,6 +74,7 @@ const schema = a.schema({
       numeroParcelas: a.integer().required(),
       diaVencimento: a.integer().required(),
       primeiraData: a.string().required(),
+      recorrente: a.boolean(),
       status: a.enum(['ativa', 'quitada']),
       criadoEm: a.string().required(),
       atualizadoEm: a.string().required(),

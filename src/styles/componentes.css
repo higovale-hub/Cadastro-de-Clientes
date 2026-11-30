@@ -713,3 +713,216 @@
 .texto-erro {
   color: var(--vermelho);
 }
+
+/* Opção de mensalidade recorrente no formulário de dívida */
+.form-group label.checkbox-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 14px;
+  margin-bottom: 0;
+  border: 1px solid var(--cinza-borda);
+  border-radius: var(--radius-sm);
+  background: var(--superficie-sutil);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+.form-group label.checkbox-card:hover {
+  border-color: var(--primaria-borda);
+  background: var(--superficie);
+}
+.form-group label.checkbox-card-ativo {
+  border-color: var(--primaria);
+  background: var(--primaria-suave);
+  box-shadow: 0 0 0 2px var(--primaria-ring);
+}
+.form-group label.checkbox-card input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  padding: 0;
+  accent-color: var(--primaria);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.checkbox-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.checkbox-card-titulo {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--texto);
+}
+.checkbox-card-desc {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--cinza-texto);
+  line-height: 1.4;
+}
+
+/* Cabeçalho e selo de dívida recorrente */
+.divida-titulo-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.badge-recorrente {
+  background: var(--primaria-suave);
+  color: var(--primaria-hover);
+  border-color: var(--primaria-borda);
+}
+
+/* Sino e painel de notificações de vencimento */
+.sino-notificacoes {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #fff;
+  transition: background 0.15s ease;
+}
+.sino-notificacoes:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+.sino-notificacoes-ativo {
+  background: rgba(254, 243, 199, 0.22);
+  border-color: rgba(253, 224, 71, 0.55);
+}
+.sino-contador {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #fde047;
+  color: #422006;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.notif-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.notif-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--cinza-borda);
+  background: var(--superficie-sutil);
+  color: var(--texto);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.notif-item:hover {
+  border-color: var(--primaria-borda);
+  background: var(--primaria-suave);
+}
+.notif-item-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.notif-item-nome {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--texto);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.notif-item-detalhe {
+  font-size: 11px;
+  color: var(--cinza-texto);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.notif-item-valor {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--primaria-hover);
+}
+.notif-rodape {
+  padding-top: 8px;
+  border-top: 1px solid var(--cinza-borda);
+}
+.notif-status-linha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Banner de vencimentos de hoje na tela inicial */
+.card-aviso-vencimento {
+  background: var(--amarelo-bg);
+  border-color: var(--amarelo-borda);
+  color: var(--amarelo);
+}
+.vencimento-banner-corpo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.vencimento-banner-titulo {
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--texto);
+}
+.vencimento-banner-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.vencimento-banner-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--amarelo-borda);
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--texto);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.vencimento-banner-item:hover {
+  border-color: var(--primaria);
+  background: var(--superficie);
+}
+.vencimento-banner-item strong {
+  font-variant-numeric: tabular-nums;
+  color: var(--primaria-hover);
+}
+.vencimento-banner-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

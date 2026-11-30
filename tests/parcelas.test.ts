@@ -99,7 +99,11 @@ describe('regras de vencimento', () => {
   })
 })
 
-import { resumirParaEdicao, gerarParcelasAbertasEditadas } from '../src/domain/parcelas'
+import {
+  resumirParaEdicao,
+  gerarParcelasAbertasEditadas,
+  gerarProximaParcelaRecorrente,
+} from '../src/domain/parcelas'
 
 describe('edição de dívida (funções puras)', () => {
   it('resumirParaEdicao separa pagas e abertas', () => {
@@ -155,5 +159,45 @@ describe('edição de dívida (funções puras)', () => {
     })
     expect(novas).toHaveLength(1)
     expect(novas[0]).toMatchObject({ numero: 3, valor: 150, vencimento: '2025-05-10' })
+  })
+})
+
+describe('gerarProximaParcelaRecorrente', () => {
+  it('gera o mês seguinte mantendo valor e dia de vencimento', () => {
+    const prox = gerarProximaParcelaRecorrente({
+      valorMensalidade: 120,
+      diaVencimento: 15,
+      vencimentoAnterior: '2026-05-15',
+      numeroAnterior: 1,
+    })
+    expect(prox).toEqual({ numero: 2, valor: 120, vencimento: '2026-06-15' })
+  })
+
+  it('vira o ano corretamente de dezembro para janeiro', () => {
+    const prox = gerarProximaParcelaRecorrente({
+      valorMensalidade: 75.5,
+      diaVencimento: 5,
+      vencimentoAnterior: '2026-12-05',
+      numeroAnterior: 12,
+    })
+    expect(prox).toEqual({ numero: 13, valor: 75.5, vencimento: '2027-01-05' })
+  })
+
+  it('ajusta dia 31 para o último dia de fevereiro e volta ao dia 31 em março', () => {
+    const fev = gerarProximaParcelaRecorrente({
+      valorMensalidade: 99,
+      diaVencimento: 31,
+      vencimentoAnterior: '2025-01-31',
+      numeroAnterior: 1,
+    })
+    expect(fev).toEqual({ numero: 2, valor: 99, vencimento: '2025-02-28' })
+
+    const mar = gerarProximaParcelaRecorrente({
+      valorMensalidade: 99,
+      diaVencimento: 31,
+      vencimentoAnterior: fev.vencimento,
+      numeroAnterior: fev.numero,
+    })
+    expect(mar).toEqual({ numero: 3, valor: 99, vencimento: '2025-03-31' })
   })
 })

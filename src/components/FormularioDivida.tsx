@@ -2,7 +2,11 @@ import { useId, useMemo, useState, type ReactNode } from 'react'
 import { formatarNumeroMoedaInput, mascararMoedaBRL } from '../domain/mascaras'
 import { formatBRL } from '../domain/money'
 import { formatBR, parseISODate, todayISO } from '../domain/dates'
-import { gerarParcelas, gerarParcelasAbertasEditadas } from '../domain/parcelas'
+import {
+  gerarParcelas,
+  gerarParcelasAbertasEditadas,
+  gerarProximaParcelaRecorrente,
+} from '../domain/parcelas'
 import {
   validarCamposDivida,
   type ErrosDivida,
@@ -15,6 +19,7 @@ export interface DadosFormularioDivida {
   numeroParcelas: number
   diaVencimento: number
   primeiraData: string
+  recorrente: boolean
 }
 
 export interface ValoresIniciaisDivida {
@@ -23,6 +28,7 @@ export interface ValoresIniciaisDivida {
   numeroParcelas?: number
   diaVencimento?: number
   primeiraData?: string
+  recorrente?: boolean
 }
 
 export interface FormularioDividaProps {
@@ -64,6 +70,7 @@ export function FormularioDivida({
 }: FormularioDividaProps) {
   const ids = {
     descricao: useId(),
+    recorrente: useId(),
     valor: useId(),
     parcelas: useId(),
     dia: useId(),
@@ -71,6 +78,7 @@ export function FormularioDivida({
   }
 
   const [descricao, setDescricao] = useState(inicial?.descricao ?? '')
+  const [recorrente, setRecorrente] = useState(Boolean(inicial?.recorrente))
   const [valorTexto, setValorTexto] = useState(() =>
     inicial?.valor !== undefined ? formatarNumeroMoedaInput(inicial.valor) : '',
   )
@@ -93,8 +101,9 @@ export function FormularioDivida({
         diaVencimentoTexto,
         primeiraData,
         modo,
+        recorrente,
       }),
-    [valorTexto, numeroParcelasTexto, diaVencimentoTexto, primeiraData, modo],
+    [valorTexto, numeroParcelasTexto, diaVencimentoTexto, primeiraData, modo, recorrente],
   )
 
   // Prévia das parcelas recalculada conforme os campos ficam válidos.
@@ -120,6 +129,37 @@ export function FormularioDivida({
       primeiraData: data,
     })
   }, [validacaoAtual, modo, numeroInicialParcela])
+
+  const proximaRecorrente = useMemo(() => {
+    if (!recorrente || previa.length === 0 || !validacaoAtual.dados) return null
+    const primeira = previa[0]
+    return gerarProximaParcelaRecorrente({
+      valorMensalidade: validacaoAtual.dados.valor,
+      diaVencimento: validacaoAtual.dados.diaVencimento,
+      vencimentoAnterior: primeira.vencimento,
+      numeroAnterior: primeira.numero,
+    })
+  }, [recorrente, previa, validacaoAtual])
+
+  function alternarRecorrente(marcado: boolean) {
+    setRecorrente(marcado)
+    if (marcado) {
+      limparErro('numeroParcelas')
+      if (/^\d{4}-\d{2}-\d{2}$/.test(primeiraData)) {
+        setDiaVencimentoTexto(String(parseISODate(primeiraData).day))
+        limparErro('diaVencimento')
+      }
+    }
+  }
+
+  function alterarPrimeiraData(novaData: string) {
+    setPrimeiraData(novaData)
+    limparErro('primeiraData')
+    if (recorrente && /^\d{4}-\d{2}-\d{2}$/.test(novaData)) {
+      setDiaVencimentoTexto(String(parseISODate(novaData).day))
+      limparErro('diaVencimento')
+    }
+  }
 
   function validarCampoNoBlur(campo: CampoValidavel) {
     setErros((prev) => ({
@@ -157,14 +197,38 @@ export function FormularioDivida({
             id={ids.descricao}
             value={descricao}
             onChange={(e) => setDescricao(e.target.value)}
-            placeholder="Ex.: Compra na loja"
+            placeholder={recorrente ? 'Ex.: Mensalidade do plano' : 'Ex.: Compra na loja'}
           />
         </div>
 
         <div className="form-group">
+          <label
+            htmlFor={ids.recorrente}
+            className={`checkbox-card${recorrente ? ' checkbox-card-ativo' : ''}`}
+          >
+            <input
+              id={ids.recorrente}
+              type="checkbox"
+              checked={recorrente}
+              onChange={(e) => alternarRecorrente(e.target.checked)}
+            />
+            <span className="checkbox-card-info">
+              <span className="checkbox-card-titulo">Mensalidade recorrente</span>
+              <span className="checkbox-card-desc">
+                Cobra todo mês na data de vencimento escolhida até encerrar a dívida.
+              </span>
+            </span>
+          </label>
+        </div>
+
+        <div className="form-group">
           <label htmlFor={ids.valor}>
-            {ehEdicao ? 'Novo valor em aberto (R$)' : 'Valor total (R$)'}
-            {!ehEdicao && <span className="obrigatorio"> *</span>}
+            {recorrente
+              ? 'Valor da mensalidade (R$)'
+              : ehEdicao
+                ? 'Novo valor em aberto (R$)'
+                : 'Valor total (R$)'}
+            {(recorrente || !ehEdicao) && <span className="obrigatorio"> *</span>}
           </label>
           <input
             id={ids.valor}
@@ -183,10 +247,15 @@ export function FormularioDivida({
               {erros.valor}
             </div>
           )}
-          {ehEdicao && (
+          {ehEdicao && !recorrente && (
             <div className="prevstandalone">
               Valor somado das parcelas em aberto. Deixe o nº de parcelas como 0 para quitar o
               restante sem gerar novas parcelas.
+            </div>
+          )}
+          {ehEdicao && recorrente && (
+            <div className="prevstandalone">
+              Valor cobrado em cada mensalidade a partir da próxima cobrança em aberto.
             </div>
           )}
         </div>
@@ -195,18 +264,19 @@ export function FormularioDivida({
           <div className="form-group">
             <label htmlFor={ids.parcelas}>
               {ehEdicao ? 'Nº de parcelas em aberto' : 'Nº de parcelas'}
-              {!ehEdicao && <span className="obrigatorio"> *</span>}
+              {!ehEdicao && !recorrente && <span className="obrigatorio"> *</span>}
             </label>
             <input
               id={ids.parcelas}
-              value={numeroParcelasTexto}
+              value={recorrente ? '' : numeroParcelasTexto}
+              disabled={recorrente}
               onChange={(e) => {
                 setNumeroParcelasTexto(e.target.value)
                 limparErro('numeroParcelas')
               }}
               onBlur={() => validarCampoNoBlur('numeroParcelas')}
               inputMode="numeric"
-              placeholder={ehEdicao ? 'Ex.: 4' : 'Ex.: 10'}
+              placeholder={recorrente ? 'Recorrente' : ehEdicao ? 'Ex.: 4' : 'Ex.: 10'}
               aria-invalid={Boolean(erros.numeroParcelas)}
             />
             {erros.numeroParcelas && (
@@ -242,17 +312,18 @@ export function FormularioDivida({
 
         <div className="form-group form-group-compacto">
           <label htmlFor={ids.data}>
-            {ehEdicao ? 'Data da próxima parcela' : 'Data do 1º pagamento'}{' '}
+            {recorrente
+              ? 'Data de vencimento'
+              : ehEdicao
+                ? 'Data da próxima parcela'
+                : 'Data do 1º pagamento'}{' '}
             <span className="obrigatorio">*</span>
           </label>
           <input
             id={ids.data}
             type="date"
             value={primeiraData}
-            onChange={(e) => {
-              setPrimeiraData(e.target.value)
-              limparErro('primeiraData')
-            }}
+            onChange={(e) => alterarPrimeiraData(e.target.value)}
             onBlur={() => validarCampoNoBlur('primeiraData')}
             aria-invalid={Boolean(erros.primeiraData)}
           />
@@ -261,11 +332,18 @@ export function FormularioDivida({
               {erros.primeiraData}
             </div>
           )}
-          {!ehEdicao && (
+          {recorrente ? (
             <div className="prevstandalone">
-              As demais parcelas vencem todo dia {diaVencimentoTexto || '—'} dos meses seguintes.
-              Se o dia não existir no mês, usa-se o último dia.
+              A mensalidade vencerá todo dia {diaVencimentoTexto || '—'} de cada mês. Se o dia não
+              existir no mês, usa-se o último dia.
             </div>
+          ) : (
+            !ehEdicao && (
+              <div className="prevstandalone">
+                As demais parcelas vencem todo dia {diaVencimentoTexto || '—'} dos meses seguintes.
+                Se o dia não existir no mês, usa-se o último dia.
+              </div>
+            )
           )}
         </div>
       </div>
@@ -275,9 +353,11 @@ export function FormularioDivida({
       {previa.length > 0 && (
         <div className="card">
           <div className="secao-titulo secao-titulo-topo">
-            {ehEdicao
-              ? `Novas parcelas em aberto (${previa.length})`
-              : `Prévia das parcelas (${previa.length})`}
+            {recorrente
+              ? 'Prévia da mensalidade recorrente'
+              : ehEdicao
+                ? `Novas parcelas em aberto (${previa.length})`
+                : `Prévia das parcelas (${previa.length})`}
           </div>
           {previa.map((p) => (
             <div key={p.numero} className="parcela-linha">
@@ -288,6 +368,12 @@ export function FormularioDivida({
               <strong>{formatBRL(p.valor)}</strong>
             </div>
           ))}
+          {proximaRecorrente && (
+            <div className="prevstandalone">
+              Próxima cobrança automática após a baixa:{' '}
+              <strong>{formatBR(proximaRecorrente.vencimento)}</strong> (repete mensalmente).
+            </div>
+          )}
         </div>
       )}
 

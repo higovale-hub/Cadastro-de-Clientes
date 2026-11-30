@@ -61,10 +61,11 @@ export function EditarDivida() {
     try {
       await editarDivida(dividaId, {
         descricao: dados.descricao,
-        novoValorAberto: dados.numeroParcelas >= 1 ? dados.valor : 0,
+        novoValorAberto: dados.recorrente || dados.numeroParcelas >= 1 ? dados.valor : 0,
         numeroParcelasAbertas: dados.numeroParcelas,
         diaVencimento: dados.diaVencimento,
         primeiraData: dados.primeiraData,
+        recorrente: dados.recorrente,
       })
       navigate(`/clientes/${clienteId}`, { replace: true })
     } finally {
@@ -108,10 +109,11 @@ export function EditarDivida() {
           modo="edicao"
           inicial={{
             descricao: divida.descricao ?? '',
-            valor: resumo.totalAberto,
+            valor: divida.recorrente ? divida.valorTotal : resumo.totalAberto,
             numeroParcelas: resumo.qtdAbertas || 1,
             diaVencimento: divida.diaVencimento,
             primeiraData: proximaData,
+            recorrente: Boolean(divida.recorrente),
           }}
           numeroInicialParcela={resumo.maiorNumeroPago + 1}
           conteudoAntesPrevia={blocoPagas}

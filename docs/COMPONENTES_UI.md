@@ -44,7 +44,16 @@ Substitui tooltips puramente CSS (`:hover`), garantindo funcionamento previsíve
 - Fecha automaticamente ao clicar fora (`pointerdown`) ou pressionar `Escape`.
 - Limita largura máxima a `calc(100vw - 24px)` para nunca vazar da tela em smartphones.
 
-Usado por `SeloSaldo`, `StatusConexao` e `StatusSync` (onde a ação "Sincronizar agora" fica dentro do painel para não conflitar toque de inspeção com disparo de sincronização).
+Usado por `SeloSaldo`, `StatusConexao`, `StatusSync` (onde a ação "Sincronizar agora" fica dentro do painel para não conflitar toque de inspeção com disparo de sincronização) e `SinoNotificacoes`.
+
+### `SinoNotificacoes` e `MonitorNotificacoesVencimento`
+
+Sistema de notificações para o **dia de vencimento das dívidas**:
+
+- **`SinoNotificacoes` (`src/components/SinoNotificacoes.tsx`):** exibido no `Header` com contador de parcelas em aberto que vencem hoje. Ao abrir o popover, lista os clientes com vencimento no dia (clicáveis para abrir o cadastro) e oferece ativação/pausa de alertas nativos do navegador/PWA.
+- **`MonitorNotificacoesVencimento` (`src/components/MonitorNotificacoesVencimento.tsx`):** montado em `RotasEmpresa` (`src/App.tsx`), monitora vencimentos do dia de forma reativa (`useLiveQuery`), na troca de visibilidade da aba e na virada do dia, disparando notificações nativas via `ServiceWorkerRegistration.showNotification` (com fallback para `new Notification`) e deduplicação diária por empresa em `src/services/notificacoes.ts`.
+- **Clique na notificação PWA (`public/sw-notifications.js`):** importado pelo Service Worker (`vite.config.ts`) para focar/abrir a rota do cliente ao tocar no alerta no celular.
+- **Destaques visuais no app:** banner de vencimentos do dia na tela inicial (`Inicio`) e selo **Vence hoje** em `ListaClientes` e `PaginaCliente`.
 
 ### `Header` (`src/components/Header.tsx`)
 
@@ -67,3 +76,6 @@ Componente compartilhado entre `NovaDivida` e `EditarDivida` (seguindo o mesmo p
 - **Diferenças entre modos:**
   - `modo="criacao"`: exige número de parcelas `>= 1` e valor total `> 0`; gera prévia numerada a partir de `#1`.
   - `modo="edicao"`: aceita `0` parcelas (para quitar o restante sem gerar novas parcelas) e numera as novas parcelas abertas a partir de `numeroInicialParcela` (`maiorNumeroPago + 1`), preservando o histórico de parcelas pagas.
+- **Mensalidade recorrente (`recorrente: true`):**
+  - Exibe a opção **Mensalidade recorrente** no formulário; quando marcada, desabilita o campo **Nº de parcelas**, renomeia o campo de valor para **Valor da mensalidade (R$)** e o campo de data para **Data de vencimento**, sincronizando automaticamente o **Dia de vencimento** com o dia da data escolhida.
+  - Mostra na prévia a cobrança inicial e a data prevista da próxima mensalidade automática após a baixa.

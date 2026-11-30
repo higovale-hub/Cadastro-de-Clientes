@@ -62,6 +62,48 @@ describe('FormularioDivida', () => {
       numeroParcelas: 3,
       diaVencimento: 10,
       primeiraData: '2026-12-10',
+      recorrente: false,
+    })
+  })
+
+  it('desabilita o campo de parcelas e sincroniza o dia ao marcar mensalidade recorrente', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn()
+
+    render(
+      <FormularioDivida
+        modo="criacao"
+        inicial={{ primeiraData: '2026-05-10', diaVencimento: 10 }}
+        textoBotao="Salvar dívida"
+        onSubmit={onSubmit}
+      />,
+    )
+
+    const inputParcelas = screen.getByLabelText(/Nº de parcelas/i)
+    expect(inputParcelas).toBeEnabled()
+
+    await user.click(screen.getByLabelText(/Mensalidade recorrente/i))
+    expect(inputParcelas).toBeDisabled()
+    expect(screen.getByLabelText(/Valor da mensalidade/i)).toBeInTheDocument()
+
+    const inputData = screen.getByLabelText(/^Data de vencimento/i)
+    await user.clear(inputData)
+    await user.type(inputData, '2026-05-22')
+    expect(screen.getByLabelText(/Dia de vencimento/i)).toHaveValue('22')
+
+    await user.type(screen.getByLabelText(/Valor da mensalidade/i), '9990')
+    expect(screen.getByText('Prévia da mensalidade recorrente')).toBeInTheDocument()
+    expect(screen.getByText(/22\/06\/2026/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Salvar dívida' }))
+
+    expect(onSubmit).toHaveBeenCalledWith({
+      descricao: '',
+      valor: 99.9,
+      numeroParcelas: 1,
+      diaVencimento: 22,
+      primeiraData: '2026-05-22',
+      recorrente: true,
     })
   })
 

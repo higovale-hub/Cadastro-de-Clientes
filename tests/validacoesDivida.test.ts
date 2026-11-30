@@ -18,6 +18,7 @@ describe('validarCamposDivida', () => {
       numeroParcelas: 4,
       diaVencimento: 10,
       primeiraData: '2026-12-10',
+      recorrente: false,
     })
   })
 
@@ -83,5 +84,39 @@ describe('validarCamposDivida', () => {
     })
     expect(resNegativo.valido).toBe(false)
     expect(resNegativo.erros.numeroParcelas).toBeDefined()
+  })
+
+  it('valida mensalidade recorrente ignorando campo de parcelas e exigindo valor > 0', () => {
+    const ok = validarCamposDivida({
+      valorTexto: '89,90',
+      numeroParcelasTexto: '',
+      diaVencimentoTexto: '15',
+      primeiraData: '2026-05-15',
+      modo: 'criacao',
+      recorrente: true,
+    })
+
+    expect(ok.valido).toBe(true)
+    expect(ok.erros).toEqual({})
+    expect(ok.dados).toEqual({
+      valor: 89.9,
+      numeroParcelas: 1,
+      diaVencimento: 15,
+      primeiraData: '2026-05-15',
+      recorrente: true,
+    })
+
+    const invalido = validarCamposDivida({
+      valorTexto: '0,00',
+      numeroParcelasTexto: 'abc',
+      diaVencimentoTexto: '15',
+      primeiraData: '2026-05-15',
+      modo: 'edicao',
+      recorrente: true,
+    })
+
+    expect(invalido.valido).toBe(false)
+    expect(invalido.erros.valor).toMatch(/mensalidade maior que zero/i)
+    expect(invalido.erros.numeroParcelas).toBeUndefined()
   })
 })

@@ -25,6 +25,10 @@ vi.mock('../../src/components/SeloSaldo', () => ({
   SeloSaldo: () => <span data-testid="selo-saldo" />,
 }))
 
+vi.mock('../../src/components/SinoNotificacoes', () => ({
+  SinoNotificacoes: () => <span data-testid="sino-notificacoes" />,
+}))
+
 vi.mock('../../src/components/StatusSync', () => ({
   StatusSync: () => <span data-testid="status-sync">Sincronizado</span>,
 }))

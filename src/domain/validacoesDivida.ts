@@ -8,6 +8,8 @@ export interface EntradaValidacaoDivida {
   diaVencimentoTexto: string
   primeiraData: string
   modo: ModoFormularioDivida
+  /** Quando true, representa mensalidade recorrente (campo de parcelas desabilitado). */
+  recorrente?: boolean
 }
 
 export interface ErrosDivida {
@@ -22,6 +24,7 @@ export interface DadosDividaValidados {
   numeroParcelas: number
   diaVencimento: number
   primeiraData: string
+  recorrente: boolean
 }
 
 export interface ResultadoValidacaoDivida {
@@ -46,26 +49,39 @@ function ehDataISOValida(data: string): boolean {
 
 // Valida os campos numéricos e de data de uma dívida, retornando mensagens
 // explícitas por campo para exibição na UI.
-// - No modo "criacao": exige ao menos 1 parcela e valor > 0.
-// - No modo "edicao": permite 0 parcelas (quita o saldo restante sem gerar novas).
+// - Se `recorrente` for true: ignora o campo de número de parcelas (desabilitado),
+//   exige valor da mensalidade > 0, dia de vencimento (1..31) e data válida.
+// - No modo "criacao" (não recorrente): exige ao menos 1 parcela e valor > 0.
+// - No modo "edicao" (não recorrente): permite 0 parcelas (quita restante).
 export function validarCamposDivida(entrada: EntradaValidacaoDivida): ResultadoValidacaoDivida {
   const erros: ErrosDivida = {}
+  const recorrente = Boolean(entrada.recorrente)
 
-  const nParcTexto = entrada.numeroParcelasTexto.trim()
-  const nParcInteiro = REGEX_INTEIRO_NAO_NEGATIVO.test(nParcTexto)
-  const nParc = nParcInteiro ? parseInt(nParcTexto, 10) : NaN
+  let nParc = 1
+  if (!recorrente) {
+    const nParcTexto = entrada.numeroParcelasTexto.trim()
+    const nParcInteiro = REGEX_INTEIRO_NAO_NEGATIVO.test(nParcTexto)
+    nParc = nParcInteiro ? parseInt(nParcTexto, 10) : NaN
 
-  if (!nParcInteiro || (entrada.modo === 'criacao' ? nParc < 1 : nParc < 0)) {
-    erros.numeroParcelas =
-      entrada.modo === 'criacao'
-        ? 'Informe um número de parcelas inteiro a partir de 1.'
-        : 'Informe um número de parcelas inteiro (0 ou maior).'
+    if (!nParcInteiro || (entrada.modo === 'criacao' ? nParc < 1 : nParc < 0)) {
+      erros.numeroParcelas =
+        entrada.modo === 'criacao'
+          ? 'Informe um número de parcelas inteiro a partir de 1.'
+          : 'Informe um número de parcelas inteiro (0 ou maior).'
+    }
   }
 
   const valorTrim = entrada.valorTexto.trim()
-  const valorNum = valorTrim === '' && entrada.modo === 'edicao' && nParc === 0 ? 0 : parseMoedaBRL(valorTrim)
+  const valorNum =
+    !recorrente && valorTrim === '' && entrada.modo === 'edicao' && nParc === 0
+      ? 0
+      : parseMoedaBRL(valorTrim)
 
-  if (entrada.modo === 'criacao') {
+  if (recorrente) {
+    if (!Number.isFinite(valorNum) || valorNum <= 0) {
+      erros.valor = 'Informe o valor da mensalidade maior que zero.'
+    }
+  } else if (entrada.modo === 'criacao') {
     if (!Number.isFinite(valorNum) || valorNum <= 0) {
       erros.valor = 'Informe um valor total maior que zero.'
     }
@@ -98,10 +114,11 @@ export function validarCamposDivida(entrada: EntradaValidacaoDivida): ResultadoV
     valido: true,
     erros: {},
     dados: {
-      valor: nParc === 0 ? 0 : valorNum,
-      numeroParcelas: nParc,
+      valor: !recorrente && nParc === 0 ? 0 : valorNum,
+      numeroParcelas: recorrente ? 1 : nParc,
       diaVencimento: diaVenc,
       primeiraData: entrada.primeiraData.trim(),
+      recorrente,
     },
   }
 }

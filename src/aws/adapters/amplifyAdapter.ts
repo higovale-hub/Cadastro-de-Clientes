@@ -136,6 +136,7 @@ export class AmplifyAdapter implements CloudAdapter {
       numeroParcelas: d.numeroParcelas,
       diaVencimento: d.diaVencimento,
       primeiraData: d.primeiraData,
+      recorrente: d.recorrente ?? null,
       status: (d.status ?? 'ativa') as 'ativa' | 'quitada',
       criadoEm: d.criadoEm,
       atualizadoEm: d.atualizadoEm,

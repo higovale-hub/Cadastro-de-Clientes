@@ -1,7 +1,18 @@
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { Header } from '../components/Header'
 import { Icone, type NomeIcone } from '../components/Icones'
 import { useAuth } from '../aws/auth'
+import { listarVencimentosHoje } from '../db/repo'
+import { obterEmpresaAtivaId } from '../db/tenant'
+import { formatBRL } from '../domain/money'
+import { somarVencimentosDoDia } from '../domain/notificacoes'
+import {
+  obterStatusPermissaoNotificacao,
+  solicitarPermissaoNotificacao,
+  verificarENotificarVencimentosHoje,
+} from '../services/notificacoes'
 
 interface OpcaoMenu {
   icone: NomeIcone
@@ -13,6 +24,27 @@ interface OpcaoMenu {
 export function Inicio() {
   const navigate = useNavigate()
   const { ehAdminEmpresa } = useAuth()
+  const vencimentosHoje = useLiveQuery(() => listarVencimentosHoje(), [], [])
+  const [permissao, setPermissao] = useState(() => obterStatusPermissaoNotificacao())
+  const [solicitando, setSolicitando] = useState(false)
+
+  const totalHoje = somarVencimentosDoDia(vencimentosHoje)
+
+  async function ativarAlertas() {
+    setSolicitando(true)
+    try {
+      const resultado = await solicitarPermissaoNotificacao()
+      setPermissao(resultado)
+      if (resultado === 'granted') {
+        const empresaId = obterEmpresaAtivaId()
+        if (empresaId && vencimentosHoje.length > 0) {
+          await verificarENotificarVencimentosHoje(empresaId, vencimentosHoje)
+        }
+      }
+    } finally {
+      setSolicitando(false)
+    }
+  }
 
   const opcoes: OpcaoMenu[] = [
     {
@@ -56,6 +88,53 @@ export function Inicio() {
     <>
       <Header titulo="Controle de Clientes" />
       <div className="container">
+        {vencimentosHoje.length > 0 && (
+          <div className="card card-aviso card-aviso-vencimento" role="status">
+            <Icone nome="sino" size={20} />
+            <div className="vencimento-banner-corpo">
+              <div className="vencimento-banner-titulo">
+                {vencimentosHoje.length === 1
+                  ? `1 dívida vence hoje (${formatBRL(totalHoje)})`
+                  : `${vencimentosHoje.length} dívidas vencem hoje (${formatBRL(totalHoje)})`}
+              </div>
+              <div className="vencimento-banner-lista">
+                {vencimentosHoje.slice(0, 3).map((item) => (
+                  <button
+                    key={item.parcelaId}
+                    type="button"
+                    className="vencimento-banner-item"
+                    onClick={() => navigate(`/clientes/${item.clienteId}`)}
+                  >
+                    <span>{item.clienteNome}</span>
+                    <strong>{formatBRL(item.valor)}</strong>
+                  </button>
+                ))}
+              </div>
+              <div className="vencimento-banner-acoes">
+                {vencimentosHoje.length > 3 && (
+                  <button
+                    type="button"
+                    className="btn btn-secundario btn-compacto"
+                    onClick={() => navigate('/clientes')}
+                  >
+                    Ver todas ({vencimentosHoje.length})
+                  </button>
+                )}
+                {permissao === 'default' && (
+                  <button
+                    type="button"
+                    className="btn btn-primario btn-compacto"
+                    onClick={() => void ativarAlertas()}
+                    disabled={solicitando}
+                  >
+                    {solicitando ? 'Solicitando...' : 'Ativar alertas no dispositivo'}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className="menu-grid">
           {opcoes.map((o) => (
             <div

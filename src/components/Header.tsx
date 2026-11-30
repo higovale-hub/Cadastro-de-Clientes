@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { StatusConexao } from './StatusConexao'
 import { StatusSync } from './StatusSync'
 import { SeloSaldo } from './SeloSaldo'
+import { SinoNotificacoes } from './SinoNotificacoes'
 import { Icone } from './Icones'
 import { LogoMarca } from './LogoMarca'
 import { useAuth } from '../aws/auth'
@@ -53,6 +54,8 @@ export function Header({ titulo, mostrarVoltar }: HeaderProps) {
         </div>
 
         <div className="header-acoes">
+          {/* Alertas de vencimento do dia para usuários de empresa. */}
+          <SinoNotificacoes />
           {/* Saldo de créditos (discreto) para usuários de empresa. */}
           <SeloSaldo />
           {/* Quando integrado à AWS, mostra status de sync; senão, online/offline. */}

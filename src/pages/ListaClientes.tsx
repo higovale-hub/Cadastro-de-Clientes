@@ -4,10 +4,11 @@ import { Header } from '../components/Header'
 import { Icone } from '../components/Icones'
 import { montarListaClientes } from '../db/repo'
 import { formatBRL } from '../domain/money'
-import { formatBR } from '../domain/dates'
+import { formatBR, todayISO } from '../domain/dates'
 
 export function ListaClientes() {
   const navigate = useNavigate()
+  const hoje = todayISO()
   // useLiveQuery reexecuta automaticamente quando os dados mudam.
   const itens = useLiveQuery(() => montarListaClientes(), [])
 
@@ -63,7 +64,9 @@ export function ListaClientes() {
                   </span>
                 ) : item.totalEmAberto > 0 && item.proximoVencimento ? (
                   <span className="badge badge-vencer">
-                    Vence em {formatBR(item.proximoVencimento)}
+                    {item.proximoVencimento === hoje
+                      ? 'Vence hoje'
+                      : `Vence em ${formatBR(item.proximoVencimento)}`}
                   </span>
                 ) : (
                   <span className="detalhe">Sem dívidas em aberto</span>

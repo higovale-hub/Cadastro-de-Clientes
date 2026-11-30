@@ -22,6 +22,7 @@ export function NovaDivida() {
         numeroParcelas: dados.numeroParcelas,
         diaVencimento: dados.diaVencimento,
         primeiraData: dados.primeiraData,
+        recorrente: dados.recorrente,
       })
       navigate(`/clientes/${clienteId}`, { replace: true })
     } finally {

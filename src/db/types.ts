@@ -82,6 +82,7 @@ export interface Divida {
   numeroParcelas: number
   diaVencimento: number // 1..31
   primeiraData: string // YYYY-MM-DD (vencimento da 1ª parcela)
+  recorrente?: boolean // quando true, representa mensalidade recorrente (gera próximo mês ao dar baixa)
   status: DividaStatus
   criadoEm: string // ISO
   atualizadoEm: string // ISO

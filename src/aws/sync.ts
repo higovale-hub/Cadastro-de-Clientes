@@ -234,6 +234,7 @@ async function pushDividas(adapter: CloudAdapter, empresaId: string, erros: stri
         numeroParcelas: d.numeroParcelas,
         diaVencimento: d.diaVencimento,
         primeiraData: d.primeiraData,
+        recorrente: d.recorrente ?? false,
         status: d.status,
         criadoEm: d.criadoEm,
         atualizadoEm: d.atualizadoEm,
@@ -359,7 +360,16 @@ async function pullTudo(adapter: CloudAdapter, empresaId: string) {
   }
 
   for (const d of dividas) {
-    await mesclarLocal('dividas', { ...d, descricao: d.descricao ?? undefined }, empresaId, true)
+    await mesclarLocal(
+      'dividas',
+      {
+        ...d,
+        descricao: d.descricao ?? undefined,
+        recorrente: d.recorrente ?? undefined,
+      },
+      empresaId,
+      true,
+    )
   }
 
   for (const p of parcelas) {

@@ -125,3 +125,23 @@ export function gerarParcelasAbertasEditadas(params: {
     numero: params.numeroInicial + i,
   }))
 }
+
+// ---------- Mensalidade recorrente ----------
+
+// Gera a próxima mensalidade (mês seguinte no diaVencimento, respeitando
+// o último dia do mês caso o dia escolhido não exista naquele mês).
+export function gerarProximaParcelaRecorrente(params: {
+  valorMensalidade: number
+  diaVencimento: number
+  vencimentoAnterior: string // YYYY-MM-DD
+  numeroAnterior: number
+}): EntradaParcela {
+  const base = parseISODate(params.vencimentoAnterior)
+  const { year, month1 } = addMonths(base.year, base.month1, 1)
+  const vencimento = dateForDayOfMonth(year, month1, params.diaVencimento)
+  return {
+    numero: params.numeroAnterior + 1,
+    valor: centavosToReais(reaisToCentavos(params.valorMensalidade)),
+    vencimento,
+  }
+}

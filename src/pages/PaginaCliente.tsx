@@ -15,7 +15,7 @@ import {
 } from '../db/repo'
 import type { Divida, Parcela } from '../db/types'
 import { formatBRL } from '../domain/money'
-import { formatBR } from '../domain/dates'
+import { formatBR, todayISO } from '../domain/dates'
 import { parcelaVencida, totalEmAberto } from '../domain/parcelas'
 import { mascararTelefone, mascararDocumento } from '../domain/mascaras'
 
@@ -176,10 +176,17 @@ function CardDivida({ divida, onToast }: { divida: Divida; onToast: (m: string) 
 
   const emAberto = totalEmAberto(parcelas)
   const quitada = divida.status === 'quitada'
+  const recorrente = Boolean(divida.recorrente)
 
   async function darBaixaParcela(p: Parcela) {
-    await baixarParcela(p.id)
-    onToast(`Parcela #${p.numero} baixada.`)
+    const proxima = await baixarParcela(p.id)
+    if (proxima) {
+      onToast(
+        `Mensalidade #${p.numero} baixada. Próxima gerada para ${formatBR(proxima.vencimento)}.`,
+      )
+    } else {
+      onToast(`Parcela #${p.numero} baixada.`)
+    }
   }
 
   async function confirmarBaixaTudo() {
@@ -187,7 +194,7 @@ function CardDivida({ divida, onToast }: { divida: Divida; onToast: (m: string) 
     try {
       await baixarDividaInteira(divida.id)
       setConfirmandoBaixaTotal(false)
-      onToast('Dívida quitada.')
+      onToast(recorrente ? 'Recorrência encerrada e quitada.' : 'Dívida quitada.')
     } finally {
       setBaixandoTudo(false)
     }
@@ -197,9 +204,18 @@ function CardDivida({ divida, onToast }: { divida: Divida; onToast: (m: string) 
     <div className="card">
       <div className="card-cabecalho-central">
         <div className="card-cabecalho-principal">
-          <strong>{divida.descricao || 'Dívida'}</strong>
+          <div className="divida-titulo-linha">
+            <strong>{divida.descricao || (recorrente ? 'Mensalidade' : 'Dívida')}</strong>
+            {recorrente && (
+              <span className="badge badge-recorrente">
+                Recorrente · dia {divida.diaVencimento}
+              </span>
+            )}
+          </div>
           <div className="detalhe">
-            Total {formatBRL(divida.valorTotal)} · {divida.numeroParcelas}x
+            {recorrente
+              ? `${formatBRL(divida.valorTotal)} / mês`
+              : `Total ${formatBRL(divida.valorTotal)} · ${divida.numeroParcelas}x`}
           </div>
         </div>
         {quitada ? (
@@ -227,7 +243,9 @@ function CardDivida({ divida, onToast }: { divida: Divida; onToast: (m: string) 
 
       <div className="espaco-topo-sm">
         {parcelas.map((p) => {
-          const vencida = parcelaVencida(p)
+          const hoje = todayISO()
+          const vencida = parcelaVencida(p, hoje)
+          const venceHoje = p.status === 'aberta' && p.vencimento === hoje
           return (
             <div key={p.id} className="parcela-linha">
               <span className="p-num">#{p.numero}</span>
@@ -238,6 +256,8 @@ function CardDivida({ divida, onToast }: { divida: Divida; onToast: (m: string) 
                     <span className="badge badge-quitada">Paga</span>
                   ) : vencida ? (
                     <span className="badge badge-vencida">Vencida {formatBR(p.vencimento)}</span>
+                  ) : venceHoje ? (
+                    <span className="badge badge-vencer">Vence hoje</span>
                   ) : (
                     <>Vence {formatBR(p.vencimento)}</>
                   )}
@@ -258,15 +278,19 @@ function CardDivida({ divida, onToast }: { divida: Divida; onToast: (m: string) 
           className="btn btn-secundario btn-bloco espaco-topo-sm"
           onClick={() => setConfirmandoBaixaTotal(true)}
         >
-          Baixar dívida inteira
+          {recorrente ? 'Encerrar recorrência e quitar' : 'Baixar dívida inteira'}
         </button>
       )}
 
       {confirmandoBaixaTotal && (
         <ModalConfirmacao
-          titulo="Baixar dívida inteira"
-          mensagem="Dar baixa em todas as parcelas abertas desta dívida? A dívida será marcada como quitada."
-          textoConfirmar="Quitar dívida"
+          titulo={recorrente ? 'Encerrar mensalidade recorrente' : 'Baixar dívida inteira'}
+          mensagem={
+            recorrente
+              ? 'Dar baixa na mensalidade em aberto e encerrar esta recorrência? Nenhuma nova mensalidade será gerada.'
+              : 'Dar baixa em todas as parcelas abertas desta dívida? A dívida será marcada como quitada.'
+          }
+          textoConfirmar={recorrente ? 'Encerrar recorrência' : 'Quitar dívida'}
           variante="sucesso"
           carregando={baixandoTudo}
           onCancelar={() => setConfirmandoBaixaTotal(false)}

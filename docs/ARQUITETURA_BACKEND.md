@@ -86,3 +86,13 @@ Em [src/aws/auth.tsx](../src/aws/auth.tsx), exclusivamente para a conta mestre `
 - `entrarNoPainelEmpresa(empresaId, nomeEmpresa)`: limpa o IndexedDB local (`limparDadosLocais`), define `empresaId` ativo, sincroniza a empresa/dados da nuvem e alterna `situacao` para `'autorizado'` com papel `'admin_empresa'`, mantendo `ehSuperAdmin = true` e `empresaSimulada` salva em `sessionStorage`.
 - `voltarParaBackoffice()`: envia pendências locais (best-effort), limpa `sessionStorage` e o IndexedDB local (`limparDadosLocais`), e retorna `situacao` para `'super_admin'`.
 - Qualquer outra conta que tentar invocar esses métodos recebe erro de autorização e não visualiza os botões correspondentes em `Backoffice` ou `Header`.
+
+---
+
+## 6. Dívidas com Mensalidade Recorrente
+
+O modelo `Divida` (em [src/db/types.ts](../src/db/types.ts), [src/aws/adapters/types.ts](../src/aws/adapters/types.ts) e [amplify/data/resource.ts](../amplify/data/resource.ts)) possui o campo opcional `recorrente?: boolean` (compatível com registros legados):
+
+- **Criação (`criarDivida`):** salva `recorrente: true`, `valorTotal` com o valor mensal e gera a primeira mensalidade (`#1`) na data de vencimento escolhida.
+- **Baixa de mensalidade (`baixarParcela`):** ao quitar uma parcela de dívida recorrente ativa sem outra parcela em aberto, calcula automaticamente o mês seguinte via `gerarProximaParcelaRecorrente` ([src/domain/parcelas.ts](../src/domain/parcelas.ts)) respeitando `diaVencimento` (ou último dia do mês quando inexistente) e mantém `divida.status = 'ativa'`.
+- **Encerramento (`baixarDividaInteira`):** quita as mensalidades em aberto e marca `divida.status = 'quitada'`, interrompendo novas gerações automáticas.
