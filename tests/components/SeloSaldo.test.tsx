@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { SeloSaldo } from '../../src/components/SeloSaldo'
 import { PRECO_REFERENCIA_POR_CREDITO } from '../../src/aws/empresas'
 import { formatBRL } from '../../src/domain/money'
@@ -58,5 +59,20 @@ describe('SeloSaldo', () => {
 
     await user.click(gatilho)
     expect(screen.getByText(/Saldo baixo/i)).toBeInTheDocument()
+  })
+
+  it('exibe plano atual e botão para abrir o extrato de créditos quando dentro de um Router', async () => {
+    const user = userEvent.setup()
+    mockEmpresa = { nome: 'Loja do João', saldoCreditos: 12 }
+
+    render(
+      <MemoryRouter>
+        <SeloSaldo />
+      </MemoryRouter>,
+    )
+
+    await user.click(screen.getByRole('button', { name: /Saldo de créditos: 12/i }))
+    expect(screen.getByText('Essencial')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Ver extrato de créditos/i })).toBeInTheDocument()
   })
 })

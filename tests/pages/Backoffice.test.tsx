@@ -7,6 +7,8 @@ import type { SituacaoAuth } from '../../src/aws/auth'
 
 const mockEntrarNoPainelEmpresa = vi.fn()
 const mockListarEmpresasComResumo = vi.fn()
+const mockAtualizarAssinatura = vi.fn()
+const mockRenovarAssinatura = vi.fn()
 let mockSituacao: SituacaoAuth = 'super_admin'
 let mockEhSuperAdmin = true
 
@@ -25,6 +27,8 @@ vi.mock('../../src/aws/empresas', () => ({
   PRECO_REFERENCIA_POR_CREDITO: 1,
   listarEmpresasComResumo: () => mockListarEmpresasComResumo(),
   recarregarCreditos: vi.fn(),
+  atualizarAssinaturaEmpresa: (...args: unknown[]) => mockAtualizarAssinatura(...args),
+  renovarAssinaturaEmpresa: (...args: unknown[]) => mockRenovarAssinatura(...args),
 }))
 
 describe('Backoffice', () => {
@@ -32,12 +36,20 @@ describe('Backoffice', () => {
     mockSituacao = 'super_admin'
     mockEhSuperAdmin = true
     mockEntrarNoPainelEmpresa.mockReset().mockResolvedValue(undefined)
+    mockAtualizarAssinatura.mockReset().mockResolvedValue(undefined)
+    mockRenovarAssinatura
+      .mockReset()
+      .mockResolvedValue({ novaValidade: '2027-01-15', valorRegistrado: 29.9 })
     mockListarEmpresasComResumo.mockReset().mockResolvedValue([
       {
         empresa: {
           id: 'emp-1',
           nome: 'Loja do João',
           documento: '12.345.678/0001-99',
+          plano: 'essencial',
+          statusAssinatura: 'ativa',
+          assinaturaValidaAte: '2099-12-31',
+          valorMensal: 29.9,
           saldoCreditos: 50,
           criadoEm: '2026-01-01T00:00:00Z',
           atualizadoEm: '2026-01-01T00:00:00Z',
@@ -83,5 +95,44 @@ describe('Backoffice', () => {
     )
 
     expect(screen.getByText('Painel da Empresa')).toBeInTheDocument()
+  })
+
+  it('exibe MRR estimado e permite renovar assinatura (+30 dias) e editar plano', async () => {
+    const user = userEvent.setup()
+
+    render(
+      <MemoryRouter initialEntries={['/backoffice']}>
+        <Routes>
+          <Route path="/backoffice" element={<Backoffice />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('Loja do João')).toBeInTheDocument()
+    expect(screen.getByText('MRR estimado')).toBeInTheDocument()
+    expect(screen.getAllByText(/29,90/).length).toBeGreaterThanOrEqual(2)
+
+    await user.click(screen.getByRole('button', { name: /Renovar assinatura \(\+30 dias\)/i }))
+    await waitFor(() => {
+      expect(mockRenovarAssinatura).toHaveBeenCalledWith({
+        empresaId: 'emp-1',
+        dias: 30,
+        plano: undefined,
+      })
+    })
+
+    await user.click(screen.getByRole('button', { name: /Gerenciar plano/i }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText(/^Plano$/i), 'profissional')
+    await user.click(screen.getByRole('button', { name: /Salvar alterações/i }))
+
+    await waitFor(() => {
+      expect(mockAtualizarAssinatura).toHaveBeenCalledWith(
+        expect.objectContaining({
+          empresaId: 'emp-1',
+          plano: 'profissional',
+        }),
+      )
+    })
   })
 })

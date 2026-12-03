@@ -4,6 +4,7 @@ import { StatusConexao } from './StatusConexao'
 import { StatusSync } from './StatusSync'
 import { SeloSaldo } from './SeloSaldo'
 import { SinoNotificacoes } from './SinoNotificacoes'
+import { BannerAssinatura } from './BannerAssinatura'
 import { Icone } from './Icones'
 import { LogoMarca } from './LogoMarca'
 import { useAuth } from '../aws/auth'
@@ -90,6 +91,8 @@ export function Header({ titulo, mostrarVoltar }: HeaderProps) {
           </button>
         </div>
       )}
+
+      <BannerAssinatura />
     </>
   )
 }

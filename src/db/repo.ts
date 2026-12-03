@@ -1,5 +1,13 @@
 import { db } from './db'
-import type { Cliente, Divida, Parcela, Pagamento, ConsumoCredito, DelecaoPendente } from './types'
+import type {
+  Cliente,
+  ConsumoCredito,
+  Divida,
+  Empresa,
+  Parcela,
+  Pagamento,
+  DelecaoPendente,
+} from './types'
 import { normalizarTexto, apenasDigitos, pontuarNome } from '../domain/text'
 import {
   gerarParcelas,
@@ -15,6 +23,7 @@ import {
 import { reaisToCentavos, centavosToReais } from '../domain/money'
 import { todayISO } from '../domain/dates'
 import { listarVencimentosDoDia, type VencimentoDoDia } from '../domain/notificacoes'
+import { podeCadastrarCliente, podeCadastrarDivida } from '../domain/planos'
 import { exigirEmpresaAtiva, obterEmpresaAtivaId } from './tenant'
 import { agendarSync } from '../aws/sync'
 
@@ -27,16 +36,34 @@ function agoraISO(): string {
   return new Date().toISOString()
 }
 
-// Erro lançado quando a empresa não tem saldo de créditos para cadastrar.
+// Erro lançado quando a empresa não tem saldo de créditos extras para um serviço pago (ex.: WhatsApp).
 export class SaldoInsuficienteError extends Error {
-  constructor() {
-    super('Saldo de créditos insuficiente. Recarregue para cadastrar novos clientes.')
+  constructor(
+    mensagem = 'Saldo de créditos insuficiente. Recarregue seus créditos extras para utilizar este recurso.',
+  ) {
+    super(mensagem)
     this.name = 'SaldoInsuficienteError'
   }
 }
 
-// Custo em créditos por cliente cadastrado (regra: 1 cliente = 1 crédito).
-export const CREDITOS_POR_CLIENTE = 1
+// Erro lançado quando a assinatura mensal está suspensa (modo somente leitura).
+export class AssinaturaBloqueadaError extends Error {
+  constructor(mensagem: string) {
+    super(mensagem)
+    this.name = 'AssinaturaBloqueadaError'
+  }
+}
+
+// Erro lançado quando a empresa atingiu o limite do plano atual (ex.: 15 clientes no plano Grátis).
+export class LimitePlanoError extends Error {
+  constructor(mensagem: string) {
+    super(mensagem)
+    this.name = 'LimitePlanoError'
+  }
+}
+
+// Mantido exportado por compatibilidade (no Modelo B cadastrar cliente não consome créditos).
+export const CREDITOS_POR_CLIENTE = 0
 
 // ---------- Clientes ----------
 
@@ -48,8 +75,8 @@ export interface DadosCliente {
   endereco?: string
 }
 
-// Cria um cliente DEBITANDO 1 crédito da empresa ativa e registrando o
-// consumo. Lança SaldoInsuficienteError se o saldo não cobrir o custo.
+// Cria um cliente validando a assinatura e os limites do plano da empresa ativa
+// (sem debitar créditos extras — Modelo Híbrido US-01).
 export async function criarCliente(dados: DadosCliente): Promise<Cliente> {
   const empresaId = exigirEmpresaAtiva()
   const agora = agoraISO()
@@ -70,32 +97,20 @@ export async function criarCliente(dados: DadosCliente): Promise<Cliente> {
     syncStatus: 'local',
   }
 
-  await db.transaction('rw', db.clientes, db.empresas, db.consumos, async () => {
+  await db.transaction('rw', db.clientes, db.empresas, async () => {
     const empresa = await db.empresas.get(empresaId)
     if (!empresa) throw new Error('Empresa ativa não encontrada.')
-    if (empresa.saldoCreditos < CREDITOS_POR_CLIENTE) {
-      throw new SaldoInsuficienteError()
+
+    const qtdAtual = await db.clientes.where('empresaId').equals(empresaId).count()
+    const permissao = podeCadastrarCliente(empresa, qtdAtual)
+    if (!permissao.permitido) {
+      if (permissao.codigo === 'assinatura_suspensa') {
+        throw new AssinaturaBloqueadaError(permissao.motivo!)
+      }
+      throw new LimitePlanoError(permissao.motivo!)
     }
 
     await db.clientes.add(cliente)
-
-    // Debita o crédito localmente e registra o consumo imutável (base da
-    // reconciliação de saldo no sync e do relatório por período).
-    await db.empresas.update(empresaId, {
-      saldoCreditos: empresa.saldoCreditos - CREDITOS_POR_CLIENTE,
-      atualizadoEm: agora,
-      syncStatus: 'local',
-    })
-    const consumo: ConsumoCredito = {
-      id: novoId(),
-      empresaId,
-      creditos: CREDITOS_POR_CLIENTE,
-      motivo: 'cliente_cadastrado',
-      referenciaId: cliente.id,
-      criadoEm: agora,
-      syncStatus: 'local',
-    }
-    await db.consumos.add(consumo)
   })
 
   agendarSync()
@@ -175,6 +190,16 @@ export interface DadosDivida {
 
 export async function criarDivida(clienteId: string, dados: DadosDivida): Promise<Divida> {
   const empresaId = exigirEmpresaAtiva()
+  const empresa = await db.empresas.get(empresaId)
+  if (empresa) {
+    const permissao = podeCadastrarDivida(empresa, todayISO(), Boolean(dados.recorrente))
+    if (!permissao.permitido) {
+      if (permissao.codigo === 'assinatura_suspensa') {
+        throw new AssinaturaBloqueadaError(permissao.motivo!)
+      }
+      throw new LimitePlanoError(permissao.motivo!)
+    }
+  }
   const cliente = await db.clientes.get(clienteId)
   if (!cliente || cliente.empresaId !== empresaId) {
     throw new Error('Cliente não encontrado.')
@@ -559,10 +584,67 @@ export async function listarVencimentosHoje(hojeISO = todayISO()): Promise<Venci
   return listarVencimentosDoDia(clientes, dividas, parcelas, hojeISO)
 }
 
-// ---------- Saldo da empresa ativa (para a UI) ----------
+// ---------- Empresa ativa e saldo (para a UI) ----------
+
+export async function obterEmpresaAtiva(): Promise<Empresa | undefined> {
+  const empresaId = obterEmpresaAtivaId()
+  if (!empresaId) return undefined
+  return db.empresas.get(empresaId)
+}
 
 export async function obterSaldoEmpresaAtiva(): Promise<number> {
   const empresaId = exigirEmpresaAtiva()
   const empresa = await db.empresas.get(empresaId)
   return empresa?.saldoCreditos ?? 0
+}
+
+/**
+ * Debita créditos extras da empresa ativa e registra o consumo imutável
+ * na mesma transação local (ex.: envio de lembrete WhatsApp).
+ * Lança SaldoInsuficienteError se o saldo não cobrir o custo.
+ */
+export async function consumirCreditosServicoExtra(params: {
+  creditos: number
+  motivo: string
+  referenciaId?: string
+}): Promise<ConsumoCredito> {
+  if (!Number.isInteger(params.creditos) || params.creditos <= 0) {
+    throw new Error('Quantidade de créditos inválida.')
+  }
+  const empresaId = exigirEmpresaAtiva()
+  const agora = agoraISO()
+
+  const consumo: ConsumoCredito = {
+    id: novoId(),
+    empresaId,
+    creditos: params.creditos,
+    motivo: params.motivo,
+    referenciaId: params.referenciaId,
+    criadoEm: agora,
+    syncStatus: 'local',
+  }
+
+  await db.transaction('rw', db.empresas, db.consumos, async () => {
+    const empresa = await db.empresas.get(empresaId)
+    if (!empresa) throw new Error('Empresa ativa não encontrada.')
+    if (empresa.saldoCreditos < params.creditos) {
+      throw new SaldoInsuficienteError()
+    }
+
+    await db.empresas.update(empresaId, {
+      saldoCreditos: empresa.saldoCreditos - params.creditos,
+      atualizadoEm: agora,
+      syncStatus: 'local',
+    })
+    await db.consumos.add(consumo)
+  })
+
+  agendarSync()
+  return consumo
+}
+
+export async function listarConsumosLocaisEmpresa(): Promise<ConsumoCredito[]> {
+  const empresaId = obterEmpresaAtivaId()
+  if (!empresaId) return []
+  return db.consumos.where('empresaId').equals(empresaId).toArray()
 }

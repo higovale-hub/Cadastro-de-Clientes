@@ -13,6 +13,7 @@ import { EditarCliente } from './pages/EditarCliente'
 import { EditarDivida } from './pages/EditarDivida'
 import { CriarConta } from './pages/CriarConta'
 import { UsuariosEmpresa } from './pages/UsuariosEmpresa'
+import { ExtratoCreditos } from './pages/ExtratoCreditos'
 import { Backoffice } from './pages/Backoffice'
 import { RelatorioBackoffice } from './pages/RelatorioBackoffice'
 import { NovaEmpresaBackoffice } from './pages/NovaEmpresaBackoffice'
@@ -37,6 +38,7 @@ function RotasEmpresa() {
       <MonitorNotificacoesVencimento />
       <Routes>
         <Route path="/empresa/usuarios" element={<UsuariosEmpresa />} />
+        <Route path="/empresa/creditos" element={<ExtratoCreditos />} />
         <Route path="/" element={<Inicio />} />
         <Route path="/clientes/novo" element={<NovoCliente />} />
         <Route path="/clientes/lote" element={<CadastroLote />} />

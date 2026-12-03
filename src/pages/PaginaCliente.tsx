@@ -12,12 +12,19 @@ import {
   baixarParcela,
   listarDividasDoCliente,
   listarParcelasDaDivida,
+  obterEmpresaAtiva,
 } from '../db/repo'
-import type { Divida, Parcela } from '../db/types'
+import type { Cliente, Divida, Parcela } from '../db/types'
 import { formatBRL } from '../domain/money'
 import { formatBR, todayISO } from '../domain/dates'
 import { parcelaVencida, totalEmAberto } from '../domain/parcelas'
 import { mascararTelefone, mascararDocumento } from '../domain/mascaras'
+import {
+  formatarSeloLembreteEnviado,
+  jaEnviouLembreteHoje,
+  montarMensagemLembreteCobranca,
+} from '../domain/lembreteWhatsapp'
+import { enviarLembreteWhatsappParcela } from '../services/lembreteWhatsapp'
 
 export function PaginaCliente() {
   const { clienteId } = useParams<{ clienteId: string }>()
@@ -145,6 +152,7 @@ export function PaginaCliente() {
           .map((divida) => (
             <CardDivida
               key={divida.id}
+              cliente={cliente}
               divida={divida}
               onToast={(m) => setToast(m)}
             />
@@ -166,17 +174,30 @@ export function PaginaCliente() {
   )
 }
 
-function CardDivida({ divida, onToast }: { divida: Divida; onToast: (m: string) => void }) {
+function CardDivida({
+  cliente,
+  divida,
+  onToast,
+}: {
+  cliente: Cliente
+  divida: Divida
+  onToast: (m: string) => void
+}) {
   const navigate = useNavigate()
   const parcelas = useLiveQuery(() => listarParcelasDaDivida(divida.id), [divida.id])
+  const empresa = useLiveQuery(() => obterEmpresaAtiva(), [])
   const [confirmandoBaixaTotal, setConfirmandoBaixaTotal] = useState(false)
   const [baixandoTudo, setBaixandoTudo] = useState(false)
+  const [parcelaLembrete, setParcelaLembrete] = useState<Parcela | null>(null)
+  const [enviandoLembrete, setEnviandoLembrete] = useState(false)
+  const [erroLembrete, setErroLembrete] = useState<string | null>(null)
 
   if (parcelas === undefined) return null
 
   const emAberto = totalEmAberto(parcelas)
   const quitada = divida.status === 'quitada'
   const recorrente = Boolean(divida.recorrente)
+  const hoje = todayISO()
 
   async function darBaixaParcela(p: Parcela) {
     const proxima = await baixarParcela(p.id)
@@ -186,6 +207,33 @@ function CardDivida({ divida, onToast }: { divida: Divida; onToast: (m: string) 
       )
     } else {
       onToast(`Parcela #${p.numero} baixada.`)
+    }
+  }
+
+  async function confirmarEnvioLembrete() {
+    if (!parcelaLembrete) return
+    setEnviandoLembrete(true)
+    setErroLembrete(null)
+    try {
+      const res = await enviarLembreteWhatsappParcela({
+        cliente,
+        divida,
+        parcela: parcelaLembrete,
+      })
+      setParcelaLembrete(null)
+      if (res.linkWhatsapp) {
+        window.open(res.linkWhatsapp, '_blank', 'noopener,noreferrer')
+        onToast('Lembrete registrado (1 crédito) e aberto no WhatsApp.')
+      } else {
+        onToast('Lembrete enviado via WhatsApp (1 crédito consumido).')
+      }
+    } catch (e) {
+      setParcelaLembrete(null)
+      const msg = e instanceof Error ? e.message : 'Não foi possível enviar o lembrete.'
+      setErroLembrete(msg)
+      onToast(msg)
+    } finally {
+      setEnviandoLembrete(false)
     }
   }
 
@@ -241,11 +289,17 @@ function CardDivida({ divida, onToast }: { divida: Divida; onToast: (m: string) 
         </button>
       )}
 
+      {erroLembrete && (
+        <div className="form-erro espaco-topo-sm" role="alert">
+          {erroLembrete}
+        </div>
+      )}
+
       <div className="espaco-topo-sm">
         {parcelas.map((p) => {
-          const hoje = todayISO()
           const vencida = parcelaVencida(p, hoje)
           const venceHoje = p.status === 'aberta' && p.vencimento === hoje
+          const enviadoHoje = jaEnviouLembreteHoje(p.ultimoLembreteEm, hoje)
           return (
             <div key={p.id} className="parcela-linha">
               <span className="p-num">#{p.numero}</span>
@@ -262,11 +316,36 @@ function CardDivida({ divida, onToast }: { divida: Divida; onToast: (m: string) 
                     <>Vence {formatBR(p.vencimento)}</>
                   )}
                 </span>
+                {p.ultimoLembreteEm && (
+                  <div className="lembrete-enviado-tag">
+                    {formatarSeloLembreteEnviado(p.ultimoLembreteEm)}
+                  </div>
+                )}
               </span>
               {p.status === 'aberta' && (
-                <button className="btn btn-sucesso" onClick={() => darBaixaParcela(p)}>
-                  Baixar
-                </button>
+                <div className="parcela-acoes">
+                  <button
+                    type="button"
+                    className="btn btn-secundario btn-compacto"
+                    aria-label={`Enviar lembrete WhatsApp da parcela #${p.numero}`}
+                    title={
+                      enviadoHoje
+                        ? 'Lembrete já enviado hoje'
+                        : 'Enviar lembrete via WhatsApp (1 crédito)'
+                    }
+                    disabled={enviadoHoje}
+                    onClick={() => {
+                      setErroLembrete(null)
+                      setParcelaLembrete(p)
+                    }}
+                  >
+                    <Icone nome="whatsapp" size={15} />
+                    Cobrar
+                  </button>
+                  <button className="btn btn-sucesso btn-compacto" onClick={() => darBaixaParcela(p)}>
+                    Baixar
+                  </button>
+                </div>
               )}
             </div>
           )
@@ -295,6 +374,27 @@ function CardDivida({ divida, onToast }: { divida: Divida; onToast: (m: string) 
           carregando={baixandoTudo}
           onCancelar={() => setConfirmandoBaixaTotal(false)}
           onConfirmar={() => void confirmarBaixaTudo()}
+        />
+      )}
+
+      {parcelaLembrete && (
+        <ModalConfirmacao
+          titulo="Enviar lembrete WhatsApp"
+          mensagem={`Mensagem: "${montarMensagemLembreteCobranca({
+            nomeCliente: cliente.nomeCompleto,
+            nomeEmpresa: empresa?.nome ?? 'Sua empresa',
+            valor: parcelaLembrete.valor,
+            vencimentoISO: parcelaLembrete.vencimento,
+            numeroParcela: parcelaLembrete.numero,
+            descricaoDivida: divida.descricao,
+            recorrente,
+            hojeISO: hoje,
+          })}" — Consome 1 crédito extra somente após confirmação.`}
+          textoConfirmar="Enviar (1 crédito)"
+          variante="sucesso"
+          carregando={enviandoLembrete}
+          onCancelar={() => setParcelaLembrete(null)}
+          onConfirmar={() => void confirmarEnvioLembrete()}
         />
       )}
     </div>

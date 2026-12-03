@@ -1,6 +1,14 @@
-import { criarCliente, criarDivida, SaldoInsuficienteError } from './repo'
+import {
+  AssinaturaBloqueadaError,
+  criarCliente,
+  criarDivida,
+  LimitePlanoError,
+  obterEmpresaAtiva,
+  SaldoInsuficienteError,
+} from './repo'
 import { nuvemAtiva } from '../aws/adapters'
 import { obterStatus, sincronizar } from '../aws/sync'
+import { podeUsarCadastroEmLote } from '../domain/planos'
 import {
   analisarMatrizLote,
   ErroImportacaoLote,
@@ -42,6 +50,15 @@ export async function executarImportacaoLote(
   entrada: unknown[][] | ResultadoAnaliseLote,
 ): Promise<RelatorioImportacaoLote> {
   verificarConexaoParaLote()
+
+  // Valida se o plano/assinatura da empresa permite cadastro em lote.
+  const empresa = await obterEmpresaAtiva().catch(() => undefined)
+  if (empresa) {
+    const permissao = podeUsarCadastroEmLote(empresa)
+    if (!permissao.permitido) {
+      throw new ErroImportacaoLote('formato_conteudo', permissao.motivo!)
+    }
+  }
 
   const analise: ResultadoAnaliseLote = Array.isArray(entrada)
     ? analisarMatrizLote(entrada)
@@ -87,7 +104,11 @@ export async function executarImportacaoLote(
         qtdDividas: dividasCriadas,
       })
     } catch (e) {
-      if (e instanceof SaldoInsuficienteError) {
+      if (
+        e instanceof SaldoInsuficienteError ||
+        e instanceof LimitePlanoError ||
+        e instanceof AssinaturaBloqueadaError
+      ) {
         erros.push({
           linha: item.linha,
           identificacao: item.cliente.nomeCompleto,

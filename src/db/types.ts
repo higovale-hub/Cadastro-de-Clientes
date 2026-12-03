@@ -6,17 +6,23 @@
 // Multi-tenant: cada entidade de negócio pertence a uma Empresa (empresaId).
 // Cada empresa vê apenas seus próprios dados. Ver DESIGN_BACKOFFICE.md.
 
+import type { PlanoEmpresa, StatusAssinatura } from '../domain/planos'
+
 export type SyncStatus = 'local' | 'sincronizado'
 
 export type PapelUsuario = 'admin_empresa' | 'operador'
 
-// Empresa (tenant). Tem saldo de créditos pré-pagos (sem validade).
+// Empresa (tenant). Modelo Híbrido: assinatura mensal base + créditos pré-pagos para serviços extras.
 export interface Empresa {
   id: string
   nome: string
   documento?: string // CPF ou CNPJ do responsável
   documentoBusca?: string
-  saldoCreditos: number // unidades; 1 crédito = 1 cliente cadastrado
+  plano?: PlanoEmpresa // default retrocompatível: 'essencial'
+  statusAssinatura?: StatusAssinatura // default: 'ativa'
+  assinaturaValidaAte?: string // YYYY-MM-DD
+  valorMensal?: number // valor de referência da mensalidade em reais
+  saldoCreditos: number // créditos pré-pagos para serviços extras (ex.: lembretes WhatsApp)
   criadoEm: string // ISO
   atualizadoEm: string // ISO
   syncStatus: SyncStatus
@@ -101,6 +107,7 @@ export interface Parcela {
   vencimento: string // YYYY-MM-DD
   status: ParcelaStatus
   pagoEm?: string // ISO, preenchido ao dar baixa
+  ultimoLembreteEm?: string // ISO, último lembrete WhatsApp enviado
   atualizadoEm: string // ISO
   syncStatus: SyncStatus
 }

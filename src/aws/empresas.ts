@@ -2,6 +2,13 @@ import { getCloudAdapter } from './adapters'
 import { normalizarEmail } from './constants'
 import { apenasDigitos } from '../domain/text'
 import { validarEmail } from '../domain/validacoes'
+import {
+  calcularNovaValidadeAssinatura,
+  normalizarPlanoEmpresa,
+  PLANOS,
+  type PlanoEmpresa,
+  type StatusAssinatura,
+} from '../domain/planos'
 import { db } from '../db/db'
 import type {
   EmpresaRemota,
@@ -37,17 +44,18 @@ export interface DadosNovaEmpresa {
   documento?: string
   emailAdmin: string
   nomeAdmin?: string
-  pacote: PacoteCredito
+  plano?: PlanoEmpresa
+  assinaturaValidaAte?: string | null
+  pacote?: PacoteCredito | null
 }
 
 export interface ResultadoNovaEmpresa {
   empresaId: string
 }
 
-// Cria uma empresa com o primeiro usuário (admin_empresa) e a recarga inicial
-// do pacote escolhido. Em caso de falha parcial (ex.: erro ao criar usuário ou
-// recarga), executa compensação removendo os registros já criados para não
-// deixar empresa órfã na nuvem.
+// Cria uma empresa com o primeiro usuário (admin_empresa), plano de assinatura
+// e eventual recarga inicial de créditos extras. Em caso de falha parcial,
+// executa compensação removendo os registros já criados para não deixar dados órfãos.
 export async function criarEmpresaComRecarga(
   dados: DadosNovaEmpresa,
 ): Promise<ResultadoNovaEmpresa> {
@@ -57,9 +65,22 @@ export async function criarEmpresaComRecarga(
   const email = normalizarEmail(dados.emailAdmin)
   if (!validarEmail(email)) throw new Error('Informe um e-mail válido.')
 
-  if (!Number.isInteger(dados.pacote.creditos) || dados.pacote.creditos <= 0) {
+  const creditosIniciais = dados.pacote?.creditos ?? 0
+  if (
+    dados.pacote &&
+    (!Number.isInteger(dados.pacote.creditos) || dados.pacote.creditos < 0)
+  ) {
     throw new Error('Pacote de créditos inválido.')
   }
+
+  const plano: PlanoEmpresa = dados.plano ?? 'essencial'
+  const defPlano = PLANOS[plano]
+  const assinaturaValidaAte =
+    plano === 'gratis'
+      ? null
+      : dados.assinaturaValidaAte && /^\d{4}-\d{2}-\d{2}$/.test(dados.assinaturaValidaAte)
+        ? dados.assinaturaValidaAte
+        : calcularNovaValidadeAssinatura(null, 30)
 
   const adapter = await getCloudAdapter()
   if (!adapter) throw new Error('Nuvem não disponível.')
@@ -78,7 +99,11 @@ export async function criarEmpresaComRecarga(
     nome: nomeEmpresa,
     documento,
     documentoBusca: documento ? apenasDigitos(documento) : null,
-    saldoCreditos: dados.pacote.creditos,
+    plano,
+    statusAssinatura: 'ativa',
+    assinaturaValidaAte,
+    valorMensal: defPlano.valorMensal,
+    saldoCreditos: creditosIniciais,
     criadoEm: agora,
     atualizadoEm: agora,
   }
@@ -98,15 +123,17 @@ export async function criarEmpresaComRecarga(
     await adapter.criarUsuarioAutorizado(usuario)
     usuarioCriado = true
 
-    const recarga: RecargaRemota = {
-      id: novoId(),
-      empresaId,
-      creditos: dados.pacote.creditos,
-      valorReais: dados.pacote.precoReais,
-      origem: 'cadastro',
-      criadoEm: agora,
+    if (dados.pacote && dados.pacote.creditos > 0) {
+      const recarga: RecargaRemota = {
+        id: novoId(),
+        empresaId,
+        creditos: dados.pacote.creditos,
+        valorReais: dados.pacote.precoReais,
+        origem: 'cadastro',
+        criadoEm: agora,
+      }
+      await adapter.criarRecarga(recarga)
     }
-    await adapter.criarRecarga(recarga)
   } catch (erro) {
     // Compensação best-effort para evitar dados parciais/órfãos.
     if (usuarioCriado) {
@@ -117,6 +144,89 @@ export async function criarEmpresaComRecarga(
   }
 
   return { empresaId }
+}
+
+// Atualiza plano, status e validade da assinatura de uma empresa (Backoffice — US-02).
+export async function atualizarAssinaturaEmpresa(params: {
+  empresaId: string
+  plano: PlanoEmpresa
+  statusAssinatura: StatusAssinatura
+  assinaturaValidaAte?: string | null
+  valorMensal?: number
+}): Promise<EmpresaRemota> {
+  const validade = params.assinaturaValidaAte?.trim() || null
+  if (validade && !/^\d{4}-\d{2}-\d{2}$/.test(validade)) {
+    throw new Error('Data de validade inválida. Use o formato AAAA-MM-DD.')
+  }
+
+  const adapter = await getCloudAdapter()
+  if (!adapter) throw new Error('Nuvem não disponível.')
+
+  const empresa = await adapter.obterEmpresa(params.empresaId)
+  if (!empresa) throw new Error('Empresa não encontrada.')
+
+  const valorMensal =
+    params.valorMensal !== undefined ? params.valorMensal : PLANOS[params.plano].valorMensal
+  if (!Number.isFinite(valorMensal) || valorMensal < 0) {
+    throw new Error('Valor mensal inválido.')
+  }
+
+  const atualizada: EmpresaRemota = {
+    ...empresa,
+    plano: params.plano,
+    statusAssinatura: params.plano === 'gratis' ? 'ativa' : params.statusAssinatura,
+    assinaturaValidaAte: params.plano === 'gratis' ? null : validade,
+    valorMensal,
+    atualizadoEm: new Date().toISOString(),
+  }
+  await adapter.salvarEmpresa(atualizada)
+  return atualizada
+}
+
+// Renova manualmente a assinatura da empresa (+30 dias ou +12 meses), reativando
+// o status e registrando o histórico financeiro na tabela auditável de recargas.
+export async function renovarAssinaturaEmpresa(params: {
+  empresaId: string
+  dias: 30 | 365
+  plano?: PlanoEmpresa
+}): Promise<{ novaValidade: string; valorRegistrado: number }> {
+  const adapter = await getCloudAdapter()
+  if (!adapter) throw new Error('Nuvem não disponível.')
+
+  const empresa = await adapter.obterEmpresa(params.empresaId)
+  if (!empresa) throw new Error('Empresa não encontrada.')
+
+  const planoAlvo = params.plano ?? normalizarPlanoEmpresa(empresa)
+  if (planoAlvo === 'gratis') {
+    throw new Error('O plano Grátis não requer renovação. Altere para Essencial ou Profissional.')
+  }
+
+  const valorMensal = PLANOS[planoAlvo].valorMensal
+  // Plano anual oferece 2 meses grátis (10x mensalidade).
+  const valorRegistrado =
+    params.dias === 365 ? Number((valorMensal * 10).toFixed(2)) : valorMensal
+  const novaValidade = calcularNovaValidadeAssinatura(empresa.assinaturaValidaAte, params.dias)
+  const agora = new Date().toISOString()
+
+  await adapter.salvarEmpresa({
+    ...empresa,
+    plano: planoAlvo,
+    statusAssinatura: 'ativa',
+    assinaturaValidaAte: novaValidade,
+    valorMensal,
+    atualizadoEm: agora,
+  })
+
+  await adapter.criarRecarga({
+    id: novoId(),
+    empresaId: params.empresaId,
+    creditos: 0,
+    valorReais: valorRegistrado,
+    origem: params.dias === 365 ? 'assinatura_anual' : 'assinatura_mensal',
+    criadoEm: agora,
+  })
+
+  return { novaValidade, valorRegistrado }
 }
 
 // Adiciona créditos a uma empresa existente (recarga pelo backoffice).
@@ -201,6 +311,10 @@ export async function sincronizarEmpresaParaLocal(empresaId: string): Promise<vo
     nome: empresa.nome,
     documento: empresa.documento ?? undefined,
     documentoBusca: empresa.documentoBusca ?? undefined,
+    plano: empresa.plano ?? undefined,
+    statusAssinatura: empresa.statusAssinatura ?? undefined,
+    assinaturaValidaAte: empresa.assinaturaValidaAte ?? undefined,
+    valorMensal: empresa.valorMensal ?? undefined,
     saldoCreditos: empresa.saldoCreditos,
     criadoEm: empresa.criadoEm,
     atualizadoEm: empresa.atualizadoEm,
@@ -221,4 +335,12 @@ export async function listarConsumos(filtro?: {
   if (filtro?.inicio) consumos = consumos.filter((c) => c.criadoEm >= filtro.inicio!)
   if (filtro?.fim) consumos = consumos.filter((c) => c.criadoEm <= filtro.fim!)
   return consumos
+}
+
+// Lista as recargas e histórico de assinaturas de uma empresa na nuvem.
+export async function listarRecargas(empresaId?: string): Promise<RecargaRemota[]> {
+  const adapter = await getCloudAdapter()
+  if (!adapter) throw new Error('Nuvem não disponível.')
+  const itens = await adapter.listarRecargas(empresaId)
+  return empresaId ? itens.filter((r) => r.empresaId === empresaId) : itens
 }

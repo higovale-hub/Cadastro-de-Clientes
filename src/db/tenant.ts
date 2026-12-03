@@ -47,6 +47,9 @@ export async function garantirEmpresaOffline(): Promise<string> {
     await db.empresas.put({
       id,
       nome: 'Empresa Local (Offline)',
+      plano: 'profissional',
+      statusAssinatura: 'ativa',
+      valorMensal: 0,
       saldoCreditos: SALDO_INICIAL_OFFLINE,
       criadoEm: agora,
       atualizadoEm: agora,

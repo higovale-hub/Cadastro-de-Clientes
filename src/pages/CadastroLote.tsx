@@ -176,8 +176,8 @@ export function CadastroLote() {
                 (<code>DD/MM/AAAA</code> ou <code>AAAA-MM-DD</code>).
               </li>
               <li>
-                Cada cliente cadastrado com sucesso consome <strong>1 crédito</strong> do saldo da
-                empresa.
+                O cadastro em lote está disponível nos planos <strong>Essencial</strong> e{' '}
+                <strong>Profissional</strong> e não consome créditos extras.
               </li>
             </ul>
           </details>

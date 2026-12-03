@@ -29,6 +29,10 @@ vi.mock('../../src/components/SinoNotificacoes', () => ({
   SinoNotificacoes: () => <span data-testid="sino-notificacoes" />,
 }))
 
+vi.mock('../../src/components/BannerAssinatura', () => ({
+  BannerAssinatura: () => null,
+}))
+
 vi.mock('../../src/components/StatusSync', () => ({
   StatusSync: () => <span data-testid="status-sync">Sincronizado</span>,
 }))

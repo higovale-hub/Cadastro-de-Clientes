@@ -37,6 +37,13 @@ export function addMonths(year: number, month1: number, add: number): { year: nu
   return { year: newYear, month1: newMonth0 + 1 }
 }
 
+// Avança N dias a partir de uma data YYYY-MM-DD (usando UTC para evitar bugs de horário de verão).
+export function addDays(iso: string, days: number): string {
+  const { year, month1, day } = parseISODate(iso)
+  const d = new Date(Date.UTC(year, month1 - 1, day + days))
+  return toISODate(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate())
+}
+
 // Data de hoje como YYYY-MM-DD no horário local.
 export function todayISO(): string {
   const now = new Date()

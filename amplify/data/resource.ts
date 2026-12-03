@@ -15,6 +15,10 @@ const schema = a.schema({
       nome: a.string().required(),
       documento: a.string(),
       documentoBusca: a.string(),
+      plano: a.enum(['gratis', 'essencial', 'profissional']),
+      statusAssinatura: a.enum(['ativa', 'carencia', 'suspensa']),
+      assinaturaValidaAte: a.string(),
+      valorMensal: a.float(),
       saldoCreditos: a.integer().required(),
       criadoEm: a.string().required(),
       atualizadoEm: a.string().required(),
@@ -92,6 +96,7 @@ const schema = a.schema({
       vencimento: a.string().required(),
       status: a.enum(['aberta', 'paga']),
       pagoEm: a.string(),
+      ultimoLembreteEm: a.string(),
       atualizadoEm: a.string().required(),
     })
     .secondaryIndexes((index) => [index('empresaId')])

@@ -1,6 +1,7 @@
 import { getCloudAdapter } from './adapters'
 import { normalizarEmail } from './constants'
 import { validarEmail } from '../domain/validacoes'
+import { podeAdicionarUsuario } from '../domain/planos'
 import type { Papel } from './auth'
 
 export interface UsuarioAutorizado {
@@ -53,6 +54,17 @@ export async function autorizarUsuario(params: {
 
   const existente = await adapter.buscarUsuarioPorEmail(email)
   if (existente) throw new Error('Este e-mail já está vinculado a uma empresa.')
+
+  const empresa = await adapter.obterEmpresa(params.empresaId)
+  if (empresa) {
+    const atuais = (await adapter.listarUsuariosAutorizados(params.empresaId)).filter(
+      (u) => u.empresaId === params.empresaId,
+    )
+    const permissao = podeAdicionarUsuario(empresa, atuais.length)
+    if (!permissao.permitido) {
+      throw new Error(permissao.motivo)
+    }
+  }
 
   await adapter.criarUsuarioAutorizado({
     id: novoId(),

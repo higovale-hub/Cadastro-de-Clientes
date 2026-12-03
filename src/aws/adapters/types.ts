@@ -4,11 +4,17 @@
 //
 // Multi-tenant: entidades de negócio carregam empresaId.
 
+import type { PlanoEmpresa, StatusAssinatura } from '../../domain/planos'
+
 export interface EmpresaRemota {
   id: string
   nome: string
   documento?: string | null
   documentoBusca?: string | null
+  plano?: PlanoEmpresa | null
+  statusAssinatura?: StatusAssinatura | null
+  assinaturaValidaAte?: string | null
+  valorMensal?: number | null
   saldoCreditos: number
   criadoEm: string
   atualizadoEm: string
@@ -71,6 +77,7 @@ export interface ParcelaRemota {
   vencimento: string
   status: 'aberta' | 'paga'
   pagoEm?: string | null
+  ultimoLembreteEm?: string | null
   atualizadoEm: string
 }
 

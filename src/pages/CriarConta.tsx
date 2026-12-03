@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { criarEmpresaComRecarga, PACOTES, type PacoteCredito } from '../aws/empresas'
+import { criarEmpresaComRecarga } from '../aws/empresas'
 import { formatBRL } from '../domain/money'
 import { mascararDocumento, rotuloTipoDocumento } from '../domain/mascaras'
+import { LISTA_PLANOS, PLANOS, type PlanoEmpresa } from '../domain/planos'
 import { validarDocumento } from '../domain/validacoes'
 import { useAuth } from '../aws/auth'
 import { Icone } from '../components/Icones'
@@ -9,18 +10,17 @@ import { LogoMarca } from '../components/LogoMarca'
 
 // Criação de empresa pelo usuário já autenticado (Opção C).
 // O usuário logou com Google mas ainda não pertence a nenhuma empresa
-// (situacao 'sem_empresa'); aqui ele cria a sua. Como está autenticado, a
-// escrita na nuvem é permitida. O e-mail do admin é o do login (travado).
+// (situacao 'sem_empresa'); aqui ele cria a sua e escolhe o plano inicial.
 export function CriarConta() {
   const { email, reavaliar, sair } = useAuth()
   const [nomeEmpresa, setNomeEmpresa] = useState('')
   const [documento, setDocumento] = useState('')
   const [nomeAdmin, setNomeAdmin] = useState('')
-  const [pacoteId, setPacoteId] = useState<string>(PACOTES[0].id)
+  const [plano, setPlano] = useState<PlanoEmpresa>('gratis')
   const [erro, setErro] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
 
-  const pacote: PacoteCredito = PACOTES.find((p) => p.id === pacoteId) ?? PACOTES[0]
+  const planoSelecionado = PLANOS[plano]
 
   function validar(): string | null {
     if (!nomeEmpresa.trim()) return 'Informe o nome da empresa.'
@@ -43,7 +43,8 @@ export function CriarConta() {
         documento,
         emailAdmin: email!, // e-mail do usuário logado
         nomeAdmin,
-        pacote,
+        plano,
+        pacote: null,
       })
       // Reavalia o acesso: agora o e-mail pertence a uma empresa, então o
       // usuário passa a 'autorizado' e entra no app.
@@ -71,7 +72,7 @@ export function CriarConta() {
           <Icone nome="usuario" size={18} />
           <div>
             Bem-vindo! Seu login foi <strong>{email}</strong>. Para começar, cadastre sua empresa e
-            escolha um pacote de créditos.
+            escolha seu plano.
           </div>
         </div>
 
@@ -118,31 +119,32 @@ export function CriarConta() {
         </div>
 
         <div className="card">
-          <div className="secao-titulo secao-titulo-topo">Escolha um pacote de créditos</div>
+          <div className="secao-titulo secao-titulo-topo">Escolha seu plano</div>
           <div className="prevstandalone espaco-base-md">
-            Cada cliente cadastrado consome 1 crédito. Os créditos não expiram.
+            Cadastros de clientes e dívidas são cobertos pelo plano mensal (créditos extras são
+            usados apenas em serviços opcionais como lembretes via WhatsApp).
           </div>
           <div className="pacote-lista">
-            {PACOTES.map((p) => {
-              const ativo = pacoteId === p.id
+            {LISTA_PLANOS.map((pl) => {
+              const ativo = plano === pl.id
               return (
                 <label
-                  key={p.id}
+                  key={pl.id}
                   className={`pacote-opcao${ativo ? ' pacote-opcao-ativo' : ''}`}
                 >
                   <input
                     type="radio"
-                    name="pacote"
+                    name="plano"
                     checked={ativo}
-                    onChange={() => setPacoteId(p.id)}
+                    onChange={() => setPlano(pl.id)}
                   />
                   <span className="pacote-opcao-info">
-                    <strong>{p.nome}</strong>
-                    <div className="detalhe">
-                      {p.creditos} créditos · {formatBRL(p.precoReais / p.creditos)}/crédito
-                    </div>
+                    <strong>{pl.nome}</strong>
+                    <div className="detalhe">{pl.descricao}</div>
                   </span>
-                  <span className="pacote-opcao-preco">{formatBRL(p.precoReais)}</span>
+                  <span className="pacote-opcao-preco">
+                    {pl.valorMensal === 0 ? 'Grátis' : `${formatBRL(pl.valorMensal)}/mês`}
+                  </span>
                 </label>
               )
             })}
@@ -156,7 +158,7 @@ export function CriarConta() {
         )}
 
         <button className="btn btn-primario btn-bloco" onClick={criar} disabled={salvando}>
-          {salvando ? 'Criando...' : `Criar conta e comprar ${pacote.creditos} créditos`}
+          {salvando ? 'Criando...' : `Criar conta no plano ${planoSelecionado.nome}`}
         </button>
       </div>
     </>

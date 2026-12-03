@@ -179,6 +179,10 @@ async function pushConsumosEReconciliarSaldo(
       nome: empresaAtualizada.nome,
       documento: empresaAtualizada.documento ?? undefined,
       documentoBusca: empresaAtualizada.documentoBusca ?? undefined,
+      plano: empresaAtualizada.plano ?? undefined,
+      statusAssinatura: empresaAtualizada.statusAssinatura ?? undefined,
+      assinaturaValidaAte: empresaAtualizada.assinaturaValidaAte ?? undefined,
+      valorMensal: empresaAtualizada.valorMensal ?? undefined,
       saldoCreditos: Math.max(0, empresaAtualizada.saldoCreditos - pendenteLocal),
       criadoEm: empresaAtualizada.criadoEm,
       atualizadoEm: empresaAtualizada.atualizadoEm,
@@ -264,6 +268,7 @@ async function pushParcelas(adapter: CloudAdapter, empresaId: string, erros: str
         vencimento: p.vencimento,
         status: p.status,
         pagoEm: p.pagoEm ?? null,
+        ultimoLembreteEm: p.ultimoLembreteEm ?? null,
         atualizadoEm: p.atualizadoEm,
       })
       await marcarSincronizado('parcelas', p.id)
@@ -375,7 +380,11 @@ async function pullTudo(adapter: CloudAdapter, empresaId: string) {
   for (const p of parcelas) {
     await mesclarLocal(
       'parcelas',
-      { ...p, pagoEm: p.pagoEm ?? undefined },
+      {
+        ...p,
+        pagoEm: p.pagoEm ?? undefined,
+        ultimoLembreteEm: p.ultimoLembreteEm ?? undefined,
+      },
       empresaId,
       true,
       idsParcelasDeletadas,

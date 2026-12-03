@@ -58,6 +58,7 @@ const { tabelas } = vi.hoisted(() => {
   return {
     tabelas: {
       clientes: new FakeTabela<Record<string, unknown> & { id: string }>(),
+      empresas: new FakeTabela<Record<string, unknown> & { id: string }>(),
       dividas: new FakeTabela<Record<string, unknown> & { id: string }>(),
       parcelas: new FakeTabela<Record<string, unknown> & { id: string }>(),
       pagamentos: new FakeTabela<Record<string, unknown> & { id: string }>(),
@@ -95,6 +96,16 @@ import {
 describe('dívida com mensalidade recorrente (repositório)', () => {
   beforeEach(async () => {
     for (const t of Object.values(tabelas)) t.clear()
+    await tabelas.empresas.add({
+      id: 'emp-1',
+      nome: 'Loja Teste',
+      plano: 'essencial',
+      statusAssinatura: 'ativa',
+      saldoCreditos: 0,
+      criadoEm: '2026-01-01T00:00:00.000Z',
+      atualizadoEm: '2026-01-01T00:00:00.000Z',
+      syncStatus: 'sincronizado',
+    })
     await tabelas.clientes.add({
       id: 'cli-1',
       empresaId: 'emp-1',

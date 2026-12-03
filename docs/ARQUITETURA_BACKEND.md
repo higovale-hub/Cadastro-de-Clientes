@@ -96,3 +96,12 @@ O modelo `Divida` (em [src/db/types.ts](../src/db/types.ts), [src/aws/adapters/t
 - **Criação (`criarDivida`):** salva `recorrente: true`, `valorTotal` com o valor mensal e gera a primeira mensalidade (`#1`) na data de vencimento escolhida.
 - **Baixa de mensalidade (`baixarParcela`):** ao quitar uma parcela de dívida recorrente ativa sem outra parcela em aberto, calcula automaticamente o mês seguinte via `gerarProximaParcelaRecorrente` ([src/domain/parcelas.ts](../src/domain/parcelas.ts)) respeitando `diaVencimento` (ou último dia do mês quando inexistente) e mantém `divida.status = 'ativa'`.
 - **Encerramento (`baixarDividaInteira`):** quita as mensalidades em aberto e marca `divida.status = 'quitada'`, interrompendo novas gerações automáticas.
+
+---
+
+## 7. Monetização Híbrida (Modelo B — US-01 a US-04)
+
+- **Assinatura mensal base ([src/domain/planos.ts](../src/domain/planos.ts)):** `Empresa` inclui `plano` (`gratis | essencial | profissional`), `statusAssinatura` (`ativa | carencia | suspensa`), `assinaturaValidaAte` e `valorMensal`. Empresas legadas sem `plano` gravado são tratadas como `essencial` ativa.
+- **Desbloqueio de cadastros (`criarCliente`, `criarDivida`, `loteRepo`, `autorizarUsuario`):** cadastrar clientes não debita mais créditos — apenas respeita os limites do plano e bloqueia criação de novos registros quando `statusAssinatura === 'suspensa'` (modo somente leitura com consulta e baixas liberadas).
+- **Gestão no Backoffice ([src/aws/empresas.ts](../src/aws/empresas.ts)):** `atualizarAssinaturaEmpresa` e `renovarAssinaturaEmpresa` (+30 dias / +12 meses com registro auditável na tabela `Recarga`) alimentam o indicador de **MRR estimado**.
+- **Carteira de créditos extras e WhatsApp ([src/domain/creditos.ts](../src/domain/creditos.ts), [src/services/lembreteWhatsapp.ts](../src/services/lembreteWhatsapp.ts)):** `consumirCreditosServicoExtra` debita créditos atomicamente apenas em recursos opcionais (ex.: `lembrete_whatsapp`). O envio valida telefone, duplicidade diária (`Parcela.ultimoLembreteEm`) e saldo, disparando antes do débito para garantir que falhas de rede/API nunca consumam créditos.

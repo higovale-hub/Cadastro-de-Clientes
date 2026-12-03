@@ -31,6 +31,14 @@ Modal de entrada numérica para recarga de créditos no Backoffice:
 - Prévia automática do valor equivalente em reais (`precoPorCredito`).
 - Fechamento via botão Cancelar, clique no overlay ou tecla `Escape` (respeitando `carregando`).
 
+### `ModalAssinatura` (`src/components/ModalAssinatura.tsx`)
+
+Modal do Backoffice para gestão do plano (`Grátis`, `Essencial`, `Profissional`), status (`Ativa`, `Carência`, `Suspensa`), validade e renovação rápida (`+30 dias` / `+12 meses`).
+
+### `BannerAssinatura` (`src/components/BannerAssinatura.tsx`)
+
+Faixa exibida abaixo do `Header` quando a assinatura mensal entra em período de carência (aviso) ou suspensão (modo somente leitura).
+
 ---
 
 ## Navegação e Popovers

@@ -11,9 +11,11 @@ export function NovaDivida() {
   const location = useLocation()
   const vindoDeCadastro = Boolean((location.state as { novoCliente?: boolean } | null)?.novoCliente)
   const [salvando, setSalvando] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
 
   async function salvar(dados: DadosFormularioDivida) {
     if (!clienteId) return
+    setErro(null)
     setSalvando(true)
     try {
       await criarDivida(clienteId, {
@@ -25,6 +27,8 @@ export function NovaDivida() {
         recorrente: dados.recorrente,
       })
       navigate(`/clientes/${clienteId}`, { replace: true })
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Erro ao cadastrar dívida.')
     } finally {
       setSalvando(false)
     }
@@ -45,6 +49,13 @@ export function NovaDivida() {
             <div>
               Cliente cadastrado. Agora você pode vincular uma dívida ou pular esta etapa.
             </div>
+          </div>
+        )}
+
+        {erro && (
+          <div className="card card-aviso card-aviso-erro" role="alert">
+            <Icone nome="alerta" size={18} />
+            <div>{erro}</div>
           </div>
         )}
 

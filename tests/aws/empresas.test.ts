@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
+  atualizarAssinaturaEmpresa,
   criarEmpresaComRecarga,
   recarregarCreditos,
+  renovarAssinaturaEmpresa,
   listarConsumos,
   PACOTES,
 } from '../../src/aws/empresas'
@@ -171,5 +173,70 @@ describe('empresas (camada de nuvem)', () => {
 
     expect(mockAdapter!.listarConsumos).toHaveBeenCalledWith('emp-1')
     expect(filtrados.map((c) => c.id)).toEqual(['2'])
+  })
+
+  it('atualizarAssinaturaEmpresa altera plano, status e validade da empresa', async () => {
+    vi.mocked(mockAdapter!.obterEmpresa).mockResolvedValueOnce({
+      id: 'emp-1',
+      nome: 'Loja A',
+      plano: 'gratis',
+      statusAssinatura: 'ativa',
+      saldoCreditos: 0,
+      criadoEm: '2026-01-01T00:00:00Z',
+      atualizadoEm: '2026-01-01T00:00:00Z',
+    })
+
+    const res = await atualizarAssinaturaEmpresa({
+      empresaId: 'emp-1',
+      plano: 'profissional',
+      statusAssinatura: 'ativa',
+      assinaturaValidaAte: '2026-12-31',
+    })
+
+    expect(res.plano).toBe('profissional')
+    expect(res.valorMensal).toBe(59.9)
+    expect(res.assinaturaValidaAte).toBe('2026-12-31')
+    expect(mockAdapter!.salvarEmpresa).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'emp-1',
+        plano: 'profissional',
+        statusAssinatura: 'ativa',
+        assinaturaValidaAte: '2026-12-31',
+        valorMensal: 59.9,
+      }),
+    )
+  })
+
+  it('renovarAssinaturaEmpresa estende validade, reativa status e grava histórico auditável', async () => {
+    vi.mocked(mockAdapter!.obterEmpresa).mockResolvedValueOnce({
+      id: 'emp-1',
+      nome: 'Loja A',
+      plano: 'essencial',
+      statusAssinatura: 'suspensa',
+      assinaturaValidaAte: '2026-01-01',
+      saldoCreditos: 10,
+      criadoEm: '2026-01-01T00:00:00Z',
+      atualizadoEm: '2026-01-01T00:00:00Z',
+    })
+
+    const res = await renovarAssinaturaEmpresa({ empresaId: 'emp-1', dias: 30 })
+
+    expect(res.valorRegistrado).toBe(29.9)
+    expect(mockAdapter!.salvarEmpresa).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'emp-1',
+        plano: 'essencial',
+        statusAssinatura: 'ativa',
+        assinaturaValidaAte: res.novaValidade,
+      }),
+    )
+    expect(mockAdapter!.criarRecarga).toHaveBeenCalledWith(
+      expect.objectContaining({
+        empresaId: 'emp-1',
+        creditos: 0,
+        valorReais: 29.9,
+        origem: 'assinatura_mensal',
+      }),
+    )
   })
 })

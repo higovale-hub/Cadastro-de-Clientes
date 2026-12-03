@@ -5,6 +5,12 @@ import { useAuth } from '../aws/auth'
 import { criarEmpresaComRecarga, PACOTES, type PacoteCredito } from '../aws/empresas'
 import { formatBRL } from '../domain/money'
 import { mascararDocumento, rotuloTipoDocumento } from '../domain/mascaras'
+import {
+  calcularNovaValidadeAssinatura,
+  LISTA_PLANOS,
+  PLANOS,
+  type PlanoEmpresa,
+} from '../domain/planos'
 import { validarDocumento, validarEmail } from '../domain/validacoes'
 
 // Opção A: o super-admin cria uma empresa pelo backoffice. Diferente da
@@ -17,7 +23,11 @@ export function NovaEmpresaBackoffice() {
   const [documento, setDocumento] = useState('')
   const [emailAdmin, setEmailAdmin] = useState('')
   const [nomeAdmin, setNomeAdmin] = useState('')
-  const [pacoteId, setPacoteId] = useState<string>(PACOTES[0].id)
+  const [plano, setPlano] = useState<PlanoEmpresa>('essencial')
+  const [assinaturaValidaAte, setAssinaturaValidaAte] = useState(() =>
+    calcularNovaValidadeAssinatura(null, 30),
+  )
+  const [pacoteId, setPacoteId] = useState<string>('nenhum')
   const [erro, setErro] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
 
@@ -25,7 +35,7 @@ export function NovaEmpresaBackoffice() {
     return <Navigate to="/" replace />
   }
 
-  const pacote: PacoteCredito = PACOTES.find((p) => p.id === pacoteId) ?? PACOTES[0]
+  const pacote: PacoteCredito | null = PACOTES.find((p) => p.id === pacoteId) ?? null
 
   function validar(): string | null {
     if (!nomeEmpresa.trim()) return 'Informe o nome da empresa.'
@@ -48,6 +58,8 @@ export function NovaEmpresaBackoffice() {
         documento,
         emailAdmin,
         nomeAdmin,
+        plano,
+        assinaturaValidaAte: plano === 'gratis' ? null : assinaturaValidaAte,
         pacote,
       })
       navigate('/backoffice', { replace: true })
@@ -114,8 +126,64 @@ export function NovaEmpresaBackoffice() {
         </div>
 
         <div className="card">
-          <div className="secao-titulo secao-titulo-topo">Créditos iniciais</div>
+          <div className="secao-titulo secao-titulo-topo">Plano de assinatura mensal</div>
+          <div className="pacote-lista espaco-base-md">
+            {LISTA_PLANOS.map((pl) => {
+              const ativo = plano === pl.id
+              return (
+                <label
+                  key={pl.id}
+                  className={`pacote-opcao${ativo ? ' pacote-opcao-ativo' : ''}`}
+                >
+                  <input
+                    type="radio"
+                    name="plano"
+                    checked={ativo}
+                    onChange={() => setPlano(pl.id)}
+                  />
+                  <span className="pacote-opcao-info">
+                    <strong>{pl.nome}</strong>
+                    <div className="detalhe">{pl.descricao}</div>
+                  </span>
+                  <span className="pacote-opcao-preco">
+                    {pl.valorMensal === 0 ? 'Grátis' : `${formatBRL(pl.valorMensal)}/mês`}
+                  </span>
+                </label>
+              )
+            })}
+          </div>
+          {plano !== 'gratis' && (
+            <div className="form-group form-group-compacto">
+              <label>Assinatura válida até</label>
+              <input
+                type="date"
+                value={assinaturaValidaAte}
+                onChange={(e) => setAssinaturaValidaAte(e.target.value)}
+              />
+            </div>
+          )}
+        </div>
+
+        <div className="card">
+          <div className="secao-titulo secao-titulo-topo">
+            Créditos extras iniciais (opcional — ex.: WhatsApp)
+          </div>
           <div className="pacote-lista">
+            <label
+              className={`pacote-opcao${pacoteId === 'nenhum' ? ' pacote-opcao-ativo' : ''}`}
+            >
+              <input
+                type="radio"
+                name="pacote"
+                checked={pacoteId === 'nenhum'}
+                onChange={() => setPacoteId('nenhum')}
+              />
+              <span className="pacote-opcao-info">
+                <strong>Sem créditos extras iniciais</strong>
+                <div className="detalhe">Pode recarregar depois a qualquer momento.</div>
+              </span>
+              <span className="pacote-opcao-preco">R$ 0,00</span>
+            </label>
             {PACOTES.map((p) => {
               const ativo = pacoteId === p.id
               return (
@@ -149,7 +217,11 @@ export function NovaEmpresaBackoffice() {
         )}
 
         <button className="btn btn-primario btn-bloco" onClick={criar} disabled={salvando}>
-          {salvando ? 'Criando...' : `Criar empresa com ${pacote.creditos} créditos`}
+          {salvando
+            ? 'Criando...'
+            : pacote
+              ? `Criar empresa (${PLANOS[plano].nome}) + ${pacote.creditos} créditos`
+              : `Criar empresa no plano ${PLANOS[plano].nome}`}
         </button>
       </div>
     </>
