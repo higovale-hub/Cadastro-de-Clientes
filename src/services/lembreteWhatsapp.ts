@@ -6,6 +6,7 @@ import {
 } from '../db/repo'
 import { exigirEmpresaAtiva } from '../db/tenant'
 import type { Cliente, Divida, Parcela } from '../db/types'
+import { getCloudAdapter, nuvemAtiva } from '../aws/adapters'
 import { agendarSync } from '../aws/sync'
 import {
   CUSTO_CREDITO_LEMBRETE_WHATSAPP,
@@ -130,6 +131,36 @@ export async function enviarLembreteWhatsappParcela(params: {
     throw new SaldoInsuficienteError(
       'Saldo de créditos extras insuficiente (necessário 1 crédito). Recarregue para enviar lembretes via WhatsApp.',
     )
+  }
+
+  // SEC-03: em produção (Amplify online e sem provedor injetado em teste),
+  // executa validação JWT Cognito + disparo Meta Cloud API + débito condicional
+  // atômico (saldoCreditos >= 1) diretamente na Lambda enviarWhatsapp.
+  const online = typeof navigator === 'undefined' || navigator.onLine !== false
+  if (!params.provedor && nuvemAtiva() && online) {
+    const adapter = await getCloudAdapter()
+    if (adapter?.enviarLembreteWhatsappSeguro) {
+      const resLambda = await adapter.enviarLembreteWhatsappSeguro({
+        parcelaId: parcela.id,
+        empresaId,
+      })
+      await db.empresas.update(empresaId, {
+        saldoCreditos: resLambda.novoSaldo,
+        atualizadoEm: resLambda.enviadoEm,
+        syncStatus: 'sincronizado',
+      })
+      await db.parcelas.update(parcela.id, {
+        ultimoLembreteEm: resLambda.enviadoEm,
+        atualizadoEm: resLambda.enviadoEm,
+        syncStatus: 'sincronizado',
+      })
+      return {
+        modo: resLambda.modo,
+        enviadoEm: resLambda.enviadoEm,
+        mensagem: resLambda.mensagem,
+        linkWhatsapp: resLambda.linkWhatsapp ?? undefined,
+      }
+    }
   }
 
   const mensagem = montarMensagemLembreteCobranca({

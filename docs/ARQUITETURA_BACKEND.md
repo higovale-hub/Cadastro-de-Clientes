@@ -8,9 +8,14 @@ Documentação técnica da camada de dados, nuvem AWS (Amplify Gen 2) e sincroni
 
 Cada entidade de negócio (`Cliente`, `Divida`, `Parcela`, `Pagamento`, `Recarga`, `ConsumoCredito`, `UsuarioAutorizado`) pertence estritamente a uma `Empresa` via `empresaId`.
 
-- **Schema Amplify ([amplify/data/resource.ts](../amplify/data/resource.ts)):**
+- **Schema Amplify ([amplify/data/resource.ts](../amplify/data/resource.ts)) — Endurecido (SEC-01 / SEC-02 / SEC-03):**
   - Grupo Cognito `admin` (super-admin / backoffice) possui acesso total.
-  - Usuários autenticados acessam dados filtrados por `empresaId`; entidades imutáveis de auditoria (`Pagamento`, `ConsumoCredito`, `Recarga`) restringem operações de escrita não-admin a `read` e `create` (sem `update`/`delete`).
+  - `Empresa`, `Recarga`, `ConsumoCredito` e `UsuarioAutorizado` restringem usuários autenticados comuns a **`read` apenas** (`allow.authenticated().to(['read'])`), impedindo alteração direta de plano, status, validade, saldo de créditos, recargas ou vínculos de usuários via GraphQL.
+  - `Pagamento` mantém imutabilidade (`['read', 'create']` para não-admins).
+  - Todas as mutações sensíveis passam por **Custom Mutations respaldadas por AWS Lambda** (`allow.authenticated()` com validação nativa de JWT Cognito pelo AppSync), que derivam `empresaId` e `papel` diretamente do DynamoDB a partir do claim `email` verificado no token.
+- **Lambdas e Menor Privilégio ([amplify/backend.ts](../amplify/backend.ts)):**
+  - `seguranca-tenant` (`resourceGroupName: 'data'`): ReadWrite apenas em `Empresa`, `UsuarioAutorizado` e `ConsumoCredito`. Expõe `autoCadastrarEmpresa` (força plano `gratis` e `saldoCreditos: 0` no servidor — **SEC-02**), `consumirCreditosEmpresa` (`TransactWriteCommand` condicional `saldoCreditos >= :qtd` + `Put` idempotente), `autorizarUsuarioEmpresa` (exige `admin_empresa` e valida limite de usuários do plano) e `removerUsuarioEmpresa` (valida pertencimento ao mesmo tenant e impede auto-remoção).
+  - `enviar-whatsapp` (`resourceGroupName: 'data'`): ReadWrite em `Empresa`, `Parcela` e `ConsumoCredito`; Read-only em `UsuarioAutorizado`, `Cliente` e `Divida`. Expõe `enviarLembreteWhatsapp` (**SEC-03**), validando JWT, isolamento multi-tenant, telefone E.164 e duplicidade diária, disparando Meta Cloud API (quando `WHATSAPP_API_URL` e `WHATSAPP_ACCESS_TOKEN` estão configurados na Lambda) e executando `TransactWriteCommand` condicional atômico (`saldoCreditos >= 1`).
 - **Camada de Sync ([src/aws/sync.ts](../src/aws/sync.ts)):**
   - Tanto o push quanto o pull operam estritamente no `empresaId` ativo (`obterEmpresaAtivaId()`).
   - Defesa em profundidade: `mesclarLocal()` ignora qualquer registro remoto cujo `empresaId` difira do tenant ativo.
@@ -54,14 +59,13 @@ flowchart LR
 - Ao editar uma dívida (`editarDivida`), as parcelas abertas substituídas são removidas de `db.parcelas` e registradas em `db.delecoesPendentes` na mesma transação.
 - No sync, `pushDelecoes()` executa `adapter.deletarParcela(id)` antes do pull. Se alguma deleção falhar (ex.: perda de rede), o registro permanece na fila e `pullTudo()` ignora aquela parcela remota, impedindo que ela ressuscite.
 
-### 3.2 Reconciliação de saldo de créditos por delta
-- Cadastrar um cliente debita `1` crédito localmente e grava um registro imutável em `db.consumos` (`syncStatus: 'local'`).
-- No sync, `pushConsumosEReconciliarSaldo()`:
-  1. Envia cada `ConsumoCredito` pendente e acumula `creditosEnviados`.
-  2. Busca a `Empresa` mais recente na nuvem via `adapter.obterEmpresa(empresaId)`.
-  3. Se `creditosEnviados > 0`, decrementa apenas o delta (`Math.max(0, remoto - creditosEnviados)`) e persiste na nuvem.
-  4. Atualiza `db.empresas` local com o saldo reconciliado (descontando eventuais consumos que ainda não subiram por erro).
-- **Resultado:** recargas feitas no backoffice nunca são sobrescritas por pushes offline e aparecem no aplicativo na primeira sincronização.
+### 3.2 Reconciliação de saldo de créditos extras
+- No Modelo B, cadastros de clientes, criação de dívidas e baixas de parcelas **não debitam créditos**; consumos ocorrem apenas em serviços extras e operações tarifadas (`lembrete_whatsapp`, `edicao_divida`, `consulta_documento`).
+- **Alteração de dívida (`editarDivida`):** debita atomicamente **1 token** (`motivo: 'edicao_divida'`, `referenciaId: dividaId`) na mesma transação Dexie que atualiza a dívida, recria parcelas abertas e grava tombstones, sendo validado e debitado server-side pela Lambda `seguranca-tenant` (`consumirCreditosEmpresa`) com `ConditionExpression: saldoCreditos >= :qtd` e idempotência por `consumoId`.
+- **Em produção (Amplify):**
+  - Quando online, `enviarLembreteWhatsapp` executa o débito condicional atômico diretamente na Lambda `enviar-whatsapp` e devolve `novoSaldo`.
+  - Para consumos gerados offline (`db.consumos` com `syncStatus: 'local'`), `pushConsumosEReconciliarSaldo()` chama a Custom Mutation `consumirCreditosEmpresa` na Lambda `seguranca-tenant` (débito condicional atômico + gravação idempotente por `consumoId`) e depois lê `adapter.obterEmpresa(empresaId)` para refletir o saldo reconciliado localmente.
+- **Em simulação local (DynamoDB Local, sem Lambda):** envia `ConsumoCredito` pendentes, aplica apenas o delta sobre o saldo remoto e atualiza `db.empresas` local sem sobrescrever recargas feitas no Backoffice.
 
 ### 3.3 Resiliência e idempotência
 - Cada item do push é tratado individualmente (`try/catch`): uma falha pontual registra `ultimoErro` mas não interrompe os demais itens nem impede o pull.
@@ -104,4 +108,4 @@ O modelo `Divida` (em [src/db/types.ts](../src/db/types.ts), [src/aws/adapters/t
 - **Assinatura mensal base ([src/domain/planos.ts](../src/domain/planos.ts)):** `Empresa` inclui `plano` (`gratis | essencial | profissional`), `statusAssinatura` (`ativa | carencia | suspensa`), `assinaturaValidaAte` e `valorMensal`. Empresas legadas sem `plano` gravado são tratadas como `essencial` ativa.
 - **Desbloqueio de cadastros (`criarCliente`, `criarDivida`, `loteRepo`, `autorizarUsuario`):** cadastrar clientes não debita mais créditos — apenas respeita os limites do plano e bloqueia criação de novos registros quando `statusAssinatura === 'suspensa'` (modo somente leitura com consulta e baixas liberadas).
 - **Gestão no Backoffice ([src/aws/empresas.ts](../src/aws/empresas.ts)):** `atualizarAssinaturaEmpresa` e `renovarAssinaturaEmpresa` (+30 dias / +12 meses com registro auditável na tabela `Recarga`) alimentam o indicador de **MRR estimado**.
-- **Carteira de créditos extras e WhatsApp ([src/domain/creditos.ts](../src/domain/creditos.ts), [src/services/lembreteWhatsapp.ts](../src/services/lembreteWhatsapp.ts)):** `consumirCreditosServicoExtra` debita créditos atomicamente apenas em recursos opcionais (ex.: `lembrete_whatsapp`). O envio valida telefone, duplicidade diária (`Parcela.ultimoLembreteEm`) e saldo, disparando antes do débito para garantir que falhas de rede/API nunca consumam créditos.
+- **Carteira de créditos extras e WhatsApp ([src/domain/creditos.ts](../src/domain/creditos.ts), [src/services/lembreteWhatsapp.ts](../src/services/lembreteWhatsapp.ts), [enviar-whatsapp](../amplify/functions/enviar-whatsapp/handler.ts)):** em produção online, o disparo chama a Lambda `enviar-whatsapp` (validação JWT Cognito + isolamento de tenant + disparo Meta Cloud API opcional + `TransactWriteCommand` condicional `saldoCreditos >= 1`). Offline ou em simulação local, `consumirCreditosServicoExtra` registra o débito e sincroniza via `consumirCreditosEmpresa`. Falhas de rede/API nunca debitam créditos.

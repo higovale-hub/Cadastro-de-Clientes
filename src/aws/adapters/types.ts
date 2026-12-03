@@ -132,4 +132,35 @@ export interface CloudAdapter {
   buscarUsuarioPorEmail(email: string): Promise<UsuarioAutorizadoRemoto | null>
   criarUsuarioAutorizado(item: UsuarioAutorizadoRemoto): Promise<void>
   removerUsuarioAutorizado(id: string): Promise<void>
+
+  // Custom Mutations seguras executadas em AWS Lambda (SEC-01, SEC-02, SEC-03).
+  autoCadastrarEmpresa?(params: {
+    nomeEmpresa: string
+    documento?: string | null
+    nomeAdmin?: string | null
+  }): Promise<{ empresaId: string; plano: string; saldoCreditos: number }>
+  consumirCreditosSeguro?(params: {
+    consumoId: string
+    creditos: number
+    motivo: string
+    referenciaId?: string | null
+    empresaId?: string | null
+  }): Promise<{ ok: boolean; consumoId: string; novoSaldo: number }>
+  autorizarUsuarioSeguro?(params: {
+    email: string
+    nome?: string | null
+    papel: 'admin_empresa' | 'operador'
+    empresaId?: string | null
+  }): Promise<{ id: string; empresaId: string; email: string; papel: string }>
+  removerUsuarioSeguro?(usuarioId: string): Promise<{ ok: boolean; id: string }>
+  enviarLembreteWhatsappSeguro?(params: {
+    parcelaId: string
+    empresaId?: string | null
+  }): Promise<{
+    modo: 'api' | 'assistido'
+    enviadoEm: string
+    novoSaldo: number
+    mensagem: string
+    linkWhatsapp: string | null
+  }>
 }

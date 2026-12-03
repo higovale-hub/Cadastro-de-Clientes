@@ -146,6 +146,42 @@ export async function criarEmpresaComRecarga(
   return { empresaId }
 }
 
+// Auto-cadastro seguro (SEC-01 + SEC-02): cria a empresa travada no plano Grátis
+// com 0 créditos extras. Em produção (Amplify), executa na Lambda segurancaTenant
+// derivando o e-mail diretamente do JWT Cognito.
+export async function autoCadastrarEmpresaPropria(dados: {
+  nomeEmpresa: string
+  documento?: string
+  emailAdmin: string
+  nomeAdmin?: string
+}): Promise<ResultadoNovaEmpresa> {
+  const nomeEmpresa = dados.nomeEmpresa.trim()
+  if (!nomeEmpresa) throw new Error('Informe o nome da empresa.')
+
+  const adapter = await getCloudAdapter()
+  if (!adapter) throw new Error('Nuvem não disponível.')
+
+  if (adapter.autoCadastrarEmpresa) {
+    const res = await adapter.autoCadastrarEmpresa({
+      nomeEmpresa,
+      documento: dados.documento?.trim() || null,
+      nomeAdmin: dados.nomeAdmin?.trim() || null,
+    })
+    return { empresaId: res.empresaId }
+  }
+
+  // Fallback para DynamoDB Local (simulação em desenvolvimento).
+  return criarEmpresaComRecarga({
+    nomeEmpresa,
+    documento: dados.documento,
+    emailAdmin: dados.emailAdmin,
+    nomeAdmin: dados.nomeAdmin,
+    plano: 'gratis',
+    assinaturaValidaAte: null,
+    pacote: null,
+  })
+}
+
 // Atualiza plano, status e validade da assinatura de uma empresa (Backoffice — US-02).
 export async function atualizarAssinaturaEmpresa(params: {
   empresaId: string

@@ -1,101 +1,104 @@
 # Controle de Clientes (PWA)
 
-Aplicativo offline-first para cadastro e controle de clientes e dívidas.
-**Fase 1** concluída: funciona 100% offline no dispositivo (dados no navegador via IndexedDB). A sincronização com a AWS entra na Fase 2.
+Aplicativo **PWA offline-first** e **multi-tenant** para cadastro e controle de clientes, dívidas parceladas, mensalidades recorrentes, notificações de vencimento e cobrança via WhatsApp, com sincronização em nuvem via **AWS Amplify Gen 2**.
 
-## Como rodar
+- **Produção:** https://main.dk39pmle9opre.amplifyapp.com/
 
-Pré-requisitos: Node.js 18+.
+---
+
+## Principais Funcionalidades
+
+- **Cadastro de clientes e dívidas:** individual e **Cadastro em lote** via planilhas `.xlsx`, `.csv`, `.ods` e `.xls` com múltiplas dívidas por cliente e relatório de erros exportável ([docs/CADASTRO_EM_LOTE.md](docs/CADASTRO_EM_LOTE.md)).
+- **Dívidas parceladas e mensalidades recorrentes:** cálculo em centavos, prévia em tempo real, edição preservando parcelas pagas e renovação automática de mensalidades recorrentes ao dar baixa.
+- **Notificações de vencimento do dia:** sino com contador no cabeçalho, banner na tela inicial, selo **Vence hoje** e alertas nativos do navegador/PWA com clique abrindo o cadastro do cliente.
+- **Monetização Híbrida (Modelo B):**
+  - **Assinatura mensal base** (`Grátis`, `Essencial`, `Profissional`) desbloqueando cadastros sem consumo de créditos, com carência de 5 dias e modo somente leitura em caso de suspensão.
+  - **Carteira de créditos extras** (`/empresa/creditos`) dedicada a recursos opcionais como **envio de lembrete de cobrança via WhatsApp** (com prévia, proteção contra duplicidade diária e selo de envio na parcela).
+- **Backoffice Multi-Tenant:** gestão de empresas, planos, validade/renovação (`+30 dias` / `+12 meses`), indicador de **MRR estimado**, recarga de créditos extras, relatório CSV e acesso direto ao painel da empresa (exclusivo do super-admin).
+- **Segurança endurecida (SEC-01 / SEC-02 / SEC-03):** escrita direta bloqueada em tabelas críticas no AppSync, auto-cadastro travado no plano Grátis no frontend e no servidor, e **AWS Lambdas** com validação JWT Cognito e débito condicional atômico no DynamoDB.
+
+---
+
+## Como Rodar
+
+Pré-requisitos: **Node.js 18+**.
 
 ```bash
-npm install       # instala dependências (só na primeira vez)
-npm run dev       # ambiente de desenvolvimento em http://localhost:5173
+npm install       # instala dependências
+npm run dev       # desenvolvimento em http://localhost:5173
 ```
 
-Para gerar a versão de produção (com Service Worker / PWA):
+Build de produção (com Service Worker / PWA):
 
 ```bash
-npm run build     # gera a pasta dist/
-npm run preview   # serve o build localmente para teste
+npm run build     # tsc -b && vite build -> gera dist/
+npm run preview   # serve o build localmente
 ```
 
-> Dica: rode `npm run dev` no seu terminal. No navegador, o app pode ser
-> "instalado" como aplicativo (ícone na tela inicial do celular ou desktop).
+Validação de qualidade e tipos:
 
-## O que já funciona (Fase 1)
-
-- **Tela inicial** com as três opções: cadastrar, buscar e ver lista.
-- **Cadastro de cliente** (nome e telefone obrigatórios; documento, e-mail e endereço opcionais) e **Cadastro em lote** por planilha (`.xlsx`, `.csv`, `.ods`) com múltiplas dívidas e relatório de sucessos/erros (ver `docs/CADASTRO_EM_LOTE.md`).
-- **Vincular dívida** com valor total, número de parcelas, dia de vencimento e data do primeiro pagamento, com **prévia das parcelas** em tempo real.
-- **Recorrência**: parcelas mensais no dia escolhido; se o dia não existe no mês, usa o último dia do mês.
-- **Busca** por nome (fuzzy, até 10 resultados) ou documento.
-- **Lista de clientes** ordenada: vencidas primeiro, depois a vencer, mostrando o valor em aberto e um selo de vencida.
-- **Página do cliente**: dados cadastrais, dívidas e parcelas, cadastrar nova dívida e **dar baixa por parcela ou na dívida inteira**.
-- **Offline**: tudo funciona sem internet; os dados ficam no dispositivo.
-
-## Estrutura
-
+```bash
+npm test                                  # suíte Vitest (domínio, DB, Lambdas, UI e integração)
+npm run lint                              # tsc --noEmit (frontend)
+npx tsc -p amplify/tsconfig.json --noEmit # verificação de tipos do backend Amplify Gen 2
 ```
+
+---
+
+## Estrutura do Projeto
+
+```text
+amplify/
+  auth/                    Cognito + Google OAuth + grupo "admin"
+  data/                    Schema AppSync/DynamoDB, GSIs, regras de autorização e Custom Mutations
+  functions/
+    seguranca-tenant/      Lambda SEC-01/02 (auto-cadastro Grátis, débito atômico, usuários)
+    enviar-whatsapp/       Lambda SEC-03 (JWT Cognito, Meta Cloud API, débito condicional atômico)
+  backend.ts               Wire-up CDK com princípio do menor privilégio por tabela
+public/
+  sw-notifications.js      Handler de notificationclick importado pelo Service Worker PWA
 src/
-  db/          Banco local (Dexie/IndexedDB), tipos e repositório
-  domain/      Regras de negócio (datas, dinheiro, parcelas, busca)
-  components/  Header, StatusConexao, Toast
-  pages/       Telas (Inicio, NovoCliente, NovaDivida, BuscarCliente,
-               ListaClientes, PaginaCliente)
+  aws/                     Auth Cognito, adapters (Amplify / DynamoDB Local), sync, empresas e usuários
+  components/              Header, SinoNotificacoes, BannerAssinatura, SeloSaldo, Modais, Formulários
+  db/                      Dexie/IndexedDB v4, contexto multi-tenant, repo e loteRepo
+  domain/                  Regras puras (datas, dinheiro, parcelas, planos, créditos, WhatsApp, lote)
+  pages/                   Telas da empresa, Backoffice, ExtratoCreditos, CadastroLote, CriarConta
+  services/                Notificações nativas e disparo de lembretes WhatsApp
+  styles/                  CSS modular com tokens do tema verde-esmeralda
+tests/                     Suíte Vitest (40 arquivos / 180 testes)
+docs/                      Documentação técnica completa
 ```
 
-## Fase 2 — Nuvem AWS (código pronto)
+---
 
-O código da integração com a AWS já está implementado:
-- **Login com Google** (Amazon Cognito) com lista **restrita** de e-mails autorizados.
-- **Administração de usuários** (só admin `higovale@gmail.com`): autorizar/remover acessos e definir papel (operador/admin).
-- **Sincronização** offline↔nuvem (AppSync + DynamoDB) com indicador de status e resolução por última escrita.
+## Simulação da Nuvem (Docker — sem conta AWS)
 
-Para ativar, você precisa provisionar os recursos na sua conta AWS e criar as
-credenciais do Google. O passo a passo está em **`AWS_SETUP.md`**.
-
-> Sem essa configuração, o app segue funcionando offline (Fase 1) normalmente.
-
-## Simulação da nuvem (Docker) — testar sem conta AWS
-
-Dá para rodar e testar a nuvem **localmente**, sem AWS nem Google, usando
-DynamoDB Local via Docker. Detalhes em `DESIGN_SIMULACAO.md`.
-
-Pré-requisito: Docker Desktop em execução.
+Para testar multi-tenant, Backoffice e sync localmente sem AWS/Google (ver [DESIGN_SIMULACAO.md](DESIGN_SIMULACAO.md)):
 
 ```bash
 npm run sim:up        # sobe DynamoDB Local (8001) + Admin UI (8002)
-npm run sim:tabelas   # cria as tabelas
+npm run sim:tabelas   # cria as tabelas com GSIs
 npm run sim:seed      # (opcional) popula dados de exemplo
-npm run dev           # abre o app já em modo simulação
+npm run dev           # abre o app em modo simulação
 ```
 
-- Inspecione os dados na UI: http://localhost:8002
-- Para o app usar a simulação, o `.env.local` traz `VITE_CLOUD_MODE=local` e
-  `VITE_AUTH_MODE=dev` (login simulado, com atalhos "Entrar como admin/operador").
-- Encerrar: `npm run sim:down`. Reiniciar limpo: `npm run sim:reset`
-  (o DynamoDB Local roda em memória; rode `sim:tabelas`/`sim:seed` de novo).
+## Modos de Operação
 
-### Testes
-
-```bash
-npm test        # regras de negócio (node) + componentes UI (jsdom) + integração (DynamoDB Local)
-```
-
-- Os testes de domínio, nuvem/sync e integração rodam em `node` (`tests/*.test.ts` e `tests/aws/*.test.ts`); os de integração se auto-pulam se o Docker não estiver no ar.
-- Os testes de componentes e páginas React rodam em `jsdom` com Testing Library (`tests/components/**/*.test.tsx` e `tests/pages/**/*.test.tsx`). Veja convenções em `docs/TESTES_FRONTEND.md` e a arquitetura de nuvem/sync em `docs/ARQUITETURA_BACKEND.md`.
-
-## Modos de operação (resumo)
-
-| Cenário | VITE_CLOUD_MODE | VITE_AUTH_MODE |
-|---------|-----------------|----------------|
-| Offline puro (Fase 1) | `off` | `off` |
+| Cenário | `VITE_CLOUD_MODE` | `VITE_AUTH_MODE` |
+|---|---|---|
+| Offline puro | `off` | `off` |
 | Simulação local (Docker) | `local` | `dev` |
-| Produção real (AWS) | `amplify` | `cognito` |
+| Produção real (AWS Amplify) | `amplify` | `cognito` |
 
-## Próxima fase
+---
 
-Ver `PLANO.md`:
-- **Testes reais**: deploy AWS (Cognito/AppSync/DynamoDB) + Google OAuth e
-  validação ponta a ponta. Depois, correções.
-- **Fase 3**: refino (edição de cadastro, relatórios).
+## Índice de Documentação Técnica
+
+- [GEMINI.md](GEMINI.md) — **Documentação técnica centralizada** (arquitetura, regras de negócio, segurança, convenções e comandos em um único arquivo)
+- [AWS_SETUP.md](AWS_SETUP.md) — Provisionamento AWS Amplify Gen 2, Google OAuth, grupo `admin` e variáveis da Lambda WhatsApp
+- [docs/ARQUITETURA_BACKEND.md](docs/ARQUITETURA_BACKEND.md) — Multi-tenant, autorização AppSync, Lambdas seguras, GSIs, sync e Modelo B
+- [docs/ANALISE_ESTRUTURAL_E_SEGURANCA.md](docs/ANALISE_ESTRUTURAL_E_SEGURANCA.md) — Auditoria estrutural, avaliação de segurança e mitigação SEC-01/02/03
+- [docs/COMPONENTES_UI.md](docs/COMPONENTES_UI.md) — Referência de modais, popovers, notificações, formulários e banners
+- [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) — Paleta verde-esmeralda, tipografia, ícones SVG e tokens CSS
+- [docs/CADASTRO_EM_LOTE.md](docs/CADASTRO_EM_LOTE.md) — Especificação das planilhas, validações e relatório de lote
+- [docs/TESTES_FRONTEND.md](docs/TESTES_FRONTEND.md) — Convenções de testes (Vitest, jsdom, Testing Library e Lambdas)

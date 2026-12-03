@@ -66,8 +66,9 @@ export function SeloSaldo() {
         <strong>{valor}</strong>
       </span>
       <span className="tooltip-nota">
-        Créditos extras são usados apenas em serviços opcionais (como lembretes via WhatsApp).
-        Cadastros de clientes são cobertos pelo plano mensal e não expiram.
+        Créditos extras são usados em serviços opcionais (como lembretes via WhatsApp e alteração
+        de dívidas, 1 token por operação). Cadastros de clientes são cobertos pelo plano mensal e
+        os créditos não expiram.
       </span>
       {baixo && (
         <span className="tooltip-alerta">

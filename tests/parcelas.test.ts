@@ -103,6 +103,7 @@ import {
   resumirParaEdicao,
   gerarParcelasAbertasEditadas,
   gerarProximaParcelaRecorrente,
+  houveAlteracaoDivida,
 } from '../src/domain/parcelas'
 
 describe('edição de dívida (funções puras)', () => {
@@ -199,5 +200,31 @@ describe('gerarProximaParcelaRecorrente', () => {
       numeroAnterior: fev.numero,
     })
     expect(mar).toEqual({ numero: 3, valor: 99, vencimento: '2025-03-31' })
+  })
+})
+
+describe('houveAlteracaoDivida', () => {
+  const base = {
+    descricao: 'Compra loja',
+    valorAberto: 200,
+    numeroParcelasAbertas: 4,
+    diaVencimento: 10,
+    primeiraData: '2026-05-10',
+    recorrente: false,
+  }
+
+  it('retorna false quando nada mudou ou apenas espaços na descrição mudaram', () => {
+    expect(houveAlteracaoDivida(base, { ...base })).toBe(false)
+    expect(houveAlteracaoDivida(base, { ...base, descricao: '  Compra loja  ' })).toBe(false)
+    expect(houveAlteracaoDivida(base, { ...base, valorAberto: 200.0 })).toBe(false)
+  })
+
+  it('retorna true quando qualquer campo relevante muda', () => {
+    expect(houveAlteracaoDivida(base, { ...base, descricao: 'Compra loja B' })).toBe(true)
+    expect(houveAlteracaoDivida(base, { ...base, valorAberto: 200.01 })).toBe(true)
+    expect(houveAlteracaoDivida(base, { ...base, numeroParcelasAbertas: 5 })).toBe(true)
+    expect(houveAlteracaoDivida(base, { ...base, diaVencimento: 15 })).toBe(true)
+    expect(houveAlteracaoDivida(base, { ...base, primeiraData: '2026-06-10' })).toBe(true)
+    expect(houveAlteracaoDivida(base, { ...base, recorrente: true })).toBe(true)
   })
 })

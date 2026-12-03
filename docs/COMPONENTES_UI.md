@@ -19,7 +19,9 @@ Modal acessível com `role="dialog"`, `aria-modal="true"`, suporte a `Escape`, c
 
 **Quando usar:**
 - Confirmação de saída para apps externos (`PaginaCliente`).
-- Quitação integral de dívida (`PaginaCliente`, `variante="sucesso"`).
+- Quitação integral de dívida / encerramento de mensalidade recorrente (`PaginaCliente`, `variante="sucesso"`).
+- Confirmação com prévia antes de enviar lembrete de cobrança via WhatsApp (`PaginaCliente`, `variante="sucesso"`).
+- Confirmação de consumo de 1 token antes de salvar alteração de dívida existente (`EditarDivida`, exibindo saldo atual → saldo após alteração).
 - Remoção de acesso de usuário (`UsuariosEmpresa`, `variante="perigo"`).
 
 ### `ModalRecarga` (`src/components/ModalRecarga.tsx`)
@@ -65,11 +67,13 @@ Sistema de notificações para o **dia de vencimento das dívidas**:
 
 ### `Header` (`src/components/Header.tsx`)
 
-Barra fixa superior dividida em `.header-esquerda` (botão voltar + título) e `.header-acoes` (saldo, status e sair):
+Barra fixa superior dividida em `.header-esquerda` (botão voltar ou `LogoMarca` + título) e `.header-acoes` (`SinoNotificacoes`, `SeloSaldo`, `StatusSync`/`StatusConexao` e sair):
 
 - O `<h1>` possui `min-width: 0` com truncamento por reticências (`text-overflow: ellipsis`) e atributo `title` com o texto completo.
 - Em telas `<= 480px`: o botão voltar compacta para apenas a seta (`←`), e o selo de status compacta para o indicador colorido, mantendo o popover completo acessível ao toque e evitando scroll horizontal.
 - **Faixa de retorno ao Backoffice (`.barra-super-admin`):** renderizada exclusivamente para a conta `higovale@gmail.com` (`ehSuperAdmin && empresaSimulada`) quando ela entra no painel de uma empresa a partir do Backoffice, exibindo o nome da empresa atual e o botão **Voltar ao Backoffice**.
+- **Faixa de assinatura (`BannerAssinatura`):** renderizada logo abaixo do cabeçalho quando a assinatura entra em carência ou suspensão (modo somente leitura).
+- **`SeloSaldo` (`src/components/SeloSaldo.tsx`):** exibe os créditos extras disponíveis, o plano atual no popover e o botão **Ver extrato de créditos** apontando para `/empresa/creditos` (`ExtratoCreditos`).
 
 ---
 

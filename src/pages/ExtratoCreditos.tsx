@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Header } from '../components/Header'
-import { Icone } from '../components/Icones'
+import { Icone, type NomeIcone } from '../components/Icones'
 import { db } from '../db/db'
 import { listarConsumosLocaisEmpresa, obterEmpresaAtiva } from '../db/repo'
 import { obterEmpresaAtivaId } from '../db/tenant'
@@ -13,8 +13,17 @@ import {
   montarExtratoCreditos,
   type ItemConsumoExtrato,
   type ItemRecargaExtrato,
+  type MovimentoExtratoCredito,
 } from '../domain/creditos'
 import { avaliarStatusAssinatura, obterDefinicaoPlano } from '../domain/planos'
+
+function iconeMovimento(m: MovimentoExtratoCredito): NomeIcone {
+  if (m.tipo === 'assinatura') return 'sucesso'
+  if (m.tipo === 'recarga') return 'credito'
+  if (m.motivo === 'edicao_divida') return 'editar'
+  if (m.motivo === 'lembrete_whatsapp') return 'whatsapp'
+  return 'credito'
+}
 
 function formatarDataHora(iso: string): string {
   const d = new Date(iso)
@@ -43,6 +52,10 @@ export function ExtratoCreditos() {
   const parcelas = useLiveQuery(() => {
     const empId = obterEmpresaAtivaId()
     return empId ? db.parcelas.where('empresaId').equals(empId).toArray() : []
+  }, [], [])
+  const dividas = useLiveQuery(() => {
+    const empId = obterEmpresaAtivaId()
+    return empId ? db.dividas.where('empresaId').equals(empId).toArray() : []
   }, [], [])
 
   const [recargasRemotas, setRecargasRemotas] = useState<ItemRecargaExtrato[]>([])
@@ -87,13 +100,18 @@ export function ExtratoCreditos() {
     const nomesRef = new Map<string, string>()
     const clientesPorId = new Map(clientes.map((c) => [c.id, c.nomeCompleto]))
     for (const cli of clientes) nomesRef.set(cli.id, cli.nomeCompleto)
+    for (const div of dividas) {
+      const nomeCli = clientesPorId.get(div.clienteId)
+      const desc = div.descricao || (div.recorrente ? 'Mensalidade' : 'Dívida')
+      nomesRef.set(div.id, nomeCli ? `${nomeCli} — ${desc}` : desc)
+    }
     for (const p of parcelas) {
       const nomeCli = clientesPorId.get(p.clienteId)
       nomesRef.set(p.id, nomeCli ? `${nomeCli} · Parcela #${p.numero}` : `Parcela #${p.numero}`)
     }
 
     return montarExtratoCreditos(recargasRemotas, Array.from(mapaConsumos.values()), nomesRef)
-  }, [recargasRemotas, consumosRemotos, consumosLocais, clientes, parcelas])
+  }, [recargasRemotas, consumosRemotos, consumosLocais, clientes, dividas, parcelas])
 
   const planoDef = obterDefinicaoPlano(empresa)
   const statusAssinatura = avaliarStatusAssinatura(empresa)
@@ -133,9 +151,9 @@ export function ExtratoCreditos() {
             </div>
           </div>
           <div className="prevstandalone espaco-topo-sm">
-            Ficar com 0 créditos extras nunca bloqueia cadastros de clientes, dívidas ou baixas de
-            parcelas — os créditos são usados apenas em recursos opcionais como lembretes via
-            WhatsApp.
+            Créditos extras (tokens) são utilizados em serviços opcionais (como lembretes via
+            WhatsApp) e na alteração de dívidas já cadastradas (1 token por alteração). Cadastros
+            iniciais, consultas e baixas continuam liberados mesmo com saldo 0.
           </div>
         </div>
 
@@ -159,7 +177,10 @@ export function ExtratoCreditos() {
         {extrato.movimentos.map((m) => (
           <div key={m.id} className="lista-item lista-item-estatico">
             <div className="info">
-              <div className="nome">{m.titulo}</div>
+              <div className="nome item-linha-icone">
+                <Icone nome={iconeMovimento(m)} size={15} />
+                <span>{m.titulo}</span>
+              </div>
               <div className="detalhe">
                 {formatarDataHora(m.criadoEm)}
                 {m.subtitulo ? ` · ${m.subtitulo}` : ''}

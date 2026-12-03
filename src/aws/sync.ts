@@ -133,16 +133,29 @@ async function pushConsumosEReconciliarSaldo(
     .toArray()
 
   let creditosEnviados = 0
+  const usaLambdaSegura = Boolean(adapter.consumirCreditosSeguro)
+
   for (const c of pendentes) {
     try {
-      await adapter.criarConsumo({
-        id: c.id,
-        empresaId: c.empresaId,
-        creditos: c.creditos,
-        motivo: c.motivo,
-        referenciaId: c.referenciaId ?? null,
-        criadoEm: c.criadoEm,
-      })
+      if (adapter.consumirCreditosSeguro) {
+        // SEC-01/SEC-03: débito condicional atômico e gravação de ConsumoCredito no servidor.
+        await adapter.consumirCreditosSeguro({
+          consumoId: c.id,
+          creditos: c.creditos,
+          motivo: c.motivo,
+          referenciaId: c.referenciaId ?? null,
+          empresaId: c.empresaId,
+        })
+      } else {
+        await adapter.criarConsumo({
+          id: c.id,
+          empresaId: c.empresaId,
+          creditos: c.creditos,
+          motivo: c.motivo,
+          referenciaId: c.referenciaId ?? null,
+          criadoEm: c.criadoEm,
+        })
+      }
       await marcarSincronizado('consumos', c.id)
       creditosEnviados += c.creditos
     } catch (e) {
@@ -155,7 +168,9 @@ async function pushConsumosEReconciliarSaldo(
     if (!empresaRemota) return
 
     let empresaAtualizada = empresaRemota
-    if (creditosEnviados > 0) {
+    // Quando a Lambda segura foi usada, ela já debitou atomicamente na tabela Empresa;
+    // no modo local (sem Lambda), aplica o delta diretamente via adapter.salvarEmpresa.
+    if (creditosEnviados > 0 && !usaLambdaSegura) {
       const novoSaldo = Math.max(0, empresaRemota.saldoCreditos - creditosEnviados)
       empresaAtualizada = {
         ...empresaRemota,

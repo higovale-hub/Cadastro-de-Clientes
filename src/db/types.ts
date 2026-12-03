@@ -39,13 +39,13 @@ export interface Recarga {
   syncStatus: SyncStatus
 }
 
-// Histórico de consumo de crédito (base do relatório por período).
+// Histórico de consumo de crédito/token (base do relatório por período e extrato).
 export interface ConsumoCredito {
   id: string
   empresaId: string
   creditos: number // normalmente 1
-  motivo: string // "cliente_cadastrado"
-  referenciaId?: string // id do cliente que gerou o consumo
+  motivo: string // "lembrete_whatsapp" | "edicao_divida" | "consulta_documento" | "cliente_cadastrado"
+  referenciaId?: string // id da parcela, dívida ou cliente que gerou o consumo
   criadoEm: string // ISO (usado no filtro por período)
   syncStatus: SyncStatus
 }

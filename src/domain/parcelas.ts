@@ -145,3 +145,45 @@ export function gerarProximaParcelaRecorrente(params: {
     vencimento,
   }
 }
+
+// ---------- Detecção de alteração real na edição de dívida ----------
+
+export interface SnapshotDividaEdicao {
+  descricao?: string
+  valorAberto: number
+  numeroParcelasAbertas: number
+  diaVencimento: number
+  primeiraData: string // YYYY-MM-DD
+  recorrente: boolean
+}
+
+/**
+ * Compara o estado original e o editado de uma dívida (normalizando descrição,
+ * valores em centavos e flag de recorrência) para evitar cobrança de token
+ * quando o usuário confirma sem alterar nenhum dado real (no-op).
+ */
+export function houveAlteracaoDivida(
+  original: SnapshotDividaEdicao,
+  editada: SnapshotDividaEdicao,
+): boolean {
+  const descOriginal = (original.descricao ?? '').trim()
+  const descEditada = (editada.descricao ?? '').trim()
+  if (descOriginal !== descEditada) return true
+
+  const recOriginal = Boolean(original.recorrente)
+  const recEditada = Boolean(editada.recorrente)
+  if (recOriginal !== recEditada) return true
+
+  if (reaisToCentavos(original.valorAberto) !== reaisToCentavos(editada.valorAberto)) {
+    return true
+  }
+
+  const parcelasOriginal = recOriginal ? 1 : original.numeroParcelasAbertas
+  const parcelasEditada = recEditada ? 1 : editada.numeroParcelasAbertas
+  if (parcelasOriginal !== parcelasEditada) return true
+
+  if (original.diaVencimento !== editada.diaVencimento) return true
+  if (original.primeiraData !== editada.primeiraData) return true
+
+  return false
+}

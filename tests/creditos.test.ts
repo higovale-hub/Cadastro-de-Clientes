@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { montarExtratoCreditos, rotuloMotivoConsumo, rotuloOrigemRecarga } from '../src/domain/creditos'
+import {
+  CUSTO_EDICAO_DIVIDA,
+  montarExtratoCreditos,
+  rotuloMotivoConsumo,
+  rotuloOrigemRecarga,
+} from '../src/domain/creditos'
 
 const { tabelas } = vi.hoisted(() => {
   class FakeTabela<T extends { id: string }> {
@@ -93,7 +98,36 @@ describe('US-03 — carteira e extrato de créditos extras', () => {
     expect(res.movimentos[1].subtitulo).toBe('Maria Silva · Parcela #2')
     expect(res.movimentos[1].creditosDelta).toBe(-1)
     expect(rotuloMotivoConsumo('lembrete_whatsapp')).toMatch(/WhatsApp/i)
+    expect(rotuloMotivoConsumo('edicao_divida')).toBe('Alteração de dívida')
+    expect(CUSTO_EDICAO_DIVIDA).toBe(1)
     expect(rotuloOrigemRecarga('assinatura_anual')).toMatch(/12 meses/i)
+  })
+
+  it('montarExtratoCreditos preserva motivo edicao_divida e resolve nome da dívida', () => {
+    const nomes = new Map([['div-9', 'João Souza — Compra fiado']])
+    const res = montarExtratoCreditos(
+      [],
+      [
+        {
+          id: 'c-ed',
+          creditos: 1,
+          motivo: 'edicao_divida',
+          referenciaId: 'div-9',
+          criadoEm: '2026-06-05T09:30:00Z',
+        },
+      ],
+      nomes,
+    )
+
+    expect(res.totalCreditosConsumidos).toBe(1)
+    expect(res.movimentos).toHaveLength(1)
+    expect(res.movimentos[0]).toMatchObject({
+      tipo: 'consumo',
+      motivo: 'edicao_divida',
+      titulo: 'Alteração de dívida',
+      subtitulo: 'João Souza — Compra fiado',
+      creditosDelta: -1,
+    })
   })
 
   it('consumirCreditosServicoExtra debita atomicamente e bloqueia quando saldo é insuficiente', async () => {

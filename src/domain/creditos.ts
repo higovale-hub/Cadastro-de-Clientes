@@ -1,5 +1,8 @@
+export const CUSTO_EDICAO_DIVIDA = 1
+
 export type MotivoConsumoCredito =
   | 'lembrete_whatsapp'
+  | 'edicao_divida'
   | 'consulta_documento'
   | 'cliente_cadastrado'
   | string
@@ -30,6 +33,7 @@ export interface ItemConsumoExtrato {
 export interface MovimentoExtratoCredito {
   id: string
   tipo: 'recarga' | 'consumo' | 'assinatura'
+  motivo?: string
   titulo: string
   subtitulo?: string
   creditosDelta: number // positivo para recarga, negativo para consumo, 0 para assinatura
@@ -48,6 +52,8 @@ export function rotuloMotivoConsumo(motivo: string): string {
   switch (motivo) {
     case 'lembrete_whatsapp':
       return 'Lembrete de cobrança (WhatsApp)'
+    case 'edicao_divida':
+      return 'Alteração de dívida'
     case 'consulta_documento':
       return 'Consulta de CPF/CNPJ'
     case 'cliente_cadastrado':
@@ -106,6 +112,7 @@ export function montarExtratoCreditos(
     movimentos.push({
       id: `cons-${c.id}`,
       tipo: 'consumo',
+      motivo: c.motivo,
       titulo: rotuloMotivoConsumo(c.motivo),
       subtitulo: nomeRef ?? (refId ? `Ref.: ${refId.slice(0, 8)}` : undefined),
       creditosDelta: -c.creditos,

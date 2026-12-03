@@ -49,7 +49,7 @@ Para cada dívida `N` (`1`, `2`, `3`, ...), adicione um bloco de colunas seguind
 2. **Erro de formato de arquivo (`formato_arquivo`):** extensão não suportada, arquivo vazio, arquivo corrompido/ilegível ou planilha sem linhas preenchidas.
 3. **Erro de formato de cabeçalho (`formato_cabecalho`):** cabeçalho vazio, colunas obrigatórias ausentes (`nome_completo`, `telefone`), colunas duplicadas, colunas desconhecidas ou grupo `divida_{N}_*` incompleto.
 4. **Erro de formato de conteúdo (`formato_conteudo`):** validado linha por linha (CPF/CNPJ, e-mail, telefone, valores, parcelas, dia de vencimento, datas). Linhas inválidas são listadas no relatório final com o número exato da linha e o motivo, sem impedir o cadastro das linhas válidas.
-5. **Saldo de créditos insuficiente (`saldo_insuficiente`):** cada cliente cadastrado consome `1` crédito. Caso o saldo termine durante o lote, as linhas excedentes aparecem no relatório de falhas com motivo explícito.
+5. **Restrição de plano / assinatura (`saldo_insuficiente` / `formato_conteudo`):** no Modelo B, o cadastro em lote está disponível nos planos **Essencial** e **Profissional** e **não consome créditos extras**. Empresas no plano **Grátis** ou com assinatura **suspensa** recebem bloqueio explicativo antes de importar.
 
 ---
 

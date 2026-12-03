@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Header } from '../components/Header'
 import { Toast } from '../components/Toast'
@@ -29,7 +29,9 @@ import { enviarLembreteWhatsappParcela } from '../services/lembreteWhatsapp'
 export function PaginaCliente() {
   const { clienteId } = useParams<{ clienteId: string }>()
   const navigate = useNavigate()
-  const [toast, setToast] = useState<string | null>(null)
+  const location = useLocation()
+  const toastInicial = (location.state as { toast?: string } | null)?.toast ?? null
+  const [toast, setToast] = useState<string | null>(toastInicial)
   // Link para o qual redirecionar após a confirmação de saída do app.
   const [linkPendente, setLinkPendente] = useState<string | null>(null)
 

@@ -23,7 +23,12 @@ import {
 import { reaisToCentavos, centavosToReais } from '../domain/money'
 import { todayISO } from '../domain/dates'
 import { listarVencimentosDoDia, type VencimentoDoDia } from '../domain/notificacoes'
-import { podeCadastrarCliente, podeCadastrarDivida } from '../domain/planos'
+import { CUSTO_EDICAO_DIVIDA } from '../domain/creditos'
+import {
+  avaliarStatusAssinatura,
+  podeCadastrarCliente,
+  podeCadastrarDivida,
+} from '../domain/planos'
 import { exigirEmpresaAtiva, obterEmpresaAtivaId } from './tenant'
 import { agendarSync } from '../aws/sync'
 
@@ -436,81 +441,128 @@ export interface DadosEdicaoDivida {
 
 export async function editarDivida(dividaId: string, dados: DadosEdicaoDivida): Promise<void> {
   const empresaId = exigirEmpresaAtiva()
-  await db.transaction('rw', db.dividas, db.parcelas, db.delecoesPendentes, async () => {
-    const divida = await db.dividas.get(dividaId)
-    if (!divida || divida.empresaId !== empresaId) throw new Error('Dívida não encontrada.')
+  await db.transaction(
+    'rw',
+    [db.dividas, db.parcelas, db.delecoesPendentes, db.empresas, db.consumos],
+    async () => {
+      const empresa = await db.empresas.get(empresaId)
+      if (!empresa) throw new Error('Empresa ativa não encontrada.')
 
-    const parcelas = await db.parcelas
-      .where('dividaId')
-      .equals(dividaId)
-      .filter((p) => p.empresaId === empresaId)
-      .toArray()
-    const pagas = parcelas.filter((p) => p.status === 'paga')
-    const abertas = parcelas.filter((p) => p.status === 'aberta')
+      // Precedência: assinatura suspensa (modo somente leitura) bloqueia antes de checar saldo.
+      if (avaliarStatusAssinatura(empresa) === 'suspensa') {
+        throw new AssinaturaBloqueadaError(
+          'Assinatura suspensa por pendência. Regularize o plano para editar dívidas (consulta e baixas continuam liberadas).',
+        )
+      }
 
-    const resumo = resumirParaEdicao(parcelas)
-    const agora = agoraISO()
-    const ehRecorrente =
-      dados.recorrente !== undefined ? dados.recorrente : Boolean(divida.recorrente)
-    const numeroParcelasAbertas = ehRecorrente ? 1 : dados.numeroParcelasAbertas
+      const divida = await db.dividas.get(dividaId)
+      if (!divida || divida.empresaId !== empresaId) throw new Error('Dívida não encontrada.')
 
-    if (abertas.length > 0) {
-      await db.parcelas.bulkDelete(abertas.map((p) => p.id))
-      // Registra tombstones para que o sync apague as parcelas antigas na nuvem
-      // e o pull não volte a inseri-las localmente.
-      const tombstones: DelecaoPendente[] = abertas.map((p) => ({
-        id: p.id,
-        tabela: 'parcelas',
+      const ehRecorrente =
+        dados.recorrente !== undefined ? dados.recorrente : Boolean(divida.recorrente)
+
+      if (ehRecorrente) {
+        const permRecorrente = podeCadastrarDivida(empresa, todayISO(), true)
+        if (!permRecorrente.permitido) {
+          throw new LimitePlanoError(permRecorrente.motivo!)
+        }
+      }
+
+      // Cobrança de 1 token (crédito) por alteração de dívida existente.
+      if (empresa.saldoCreditos < CUSTO_EDICAO_DIVIDA) {
+        throw new SaldoInsuficienteError(
+          'Saldo insuficiente: alterar uma dívida consome 1 token (crédito). Solicite uma recarga para continuar.',
+        )
+      }
+
+      const parcelas = await db.parcelas
+        .where('dividaId')
+        .equals(dividaId)
+        .filter((p) => p.empresaId === empresaId)
+        .toArray()
+      const pagas = parcelas.filter((p) => p.status === 'paga')
+      const abertas = parcelas.filter((p) => p.status === 'aberta')
+
+      const resumo = resumirParaEdicao(parcelas)
+      const agora = agoraISO()
+      const numeroParcelasAbertas = ehRecorrente ? 1 : dados.numeroParcelasAbertas
+
+      if (abertas.length > 0) {
+        await db.parcelas.bulkDelete(abertas.map((p) => p.id))
+        // Registra tombstones para que o sync apague as parcelas antigas na nuvem
+        // e o pull não volte a inseri-las localmente.
+        const tombstones: DelecaoPendente[] = abertas.map((p) => ({
+          id: p.id,
+          tabela: 'parcelas',
+          empresaId,
+          criadoEm: agora,
+        }))
+        await db.delecoesPendentes.bulkPut(tombstones)
+      }
+
+      const entradas =
+        numeroParcelasAbertas > 0
+          ? gerarParcelasAbertasEditadas({
+              novoValorAberto: dados.novoValorAberto,
+              numeroParcelasAbertas,
+              diaVencimento: dados.diaVencimento,
+              primeiraData: dados.primeiraData,
+              numeroInicial: resumo.maiorNumeroPago + 1,
+            })
+          : []
+
+      const novasParcelas: Parcela[] = entradas.map((e) => ({
+        id: novoId(),
         empresaId,
-        criadoEm: agora,
+        dividaId,
+        clienteId: divida.clienteId,
+        numero: e.numero,
+        valor: e.valor,
+        vencimento: e.vencimento,
+        status: 'aberta',
+        atualizadoEm: agora,
+        syncStatus: 'local',
       }))
-      await db.delecoesPendentes.bulkPut(tombstones)
-    }
+      if (novasParcelas.length > 0) await db.parcelas.bulkAdd(novasParcelas)
 
-    const entradas =
-      numeroParcelasAbertas > 0
-        ? gerarParcelasAbertasEditadas({
-            novoValorAberto: dados.novoValorAberto,
-            numeroParcelasAbertas,
-            diaVencimento: dados.diaVencimento,
-            primeiraData: dados.primeiraData,
-            numeroInicial: resumo.maiorNumeroPago + 1,
-          })
-        : []
+      const novoTotalCentavos =
+        reaisToCentavos(resumo.totalPago) + reaisToCentavos(dados.novoValorAberto)
+      const valorTotal = ehRecorrente
+        ? dados.novoValorAberto
+        : centavosToReais(novoTotalCentavos)
+      const totalParcelas = pagas.length + novasParcelas.length
+      const novoStatus = novasParcelas.length === 0 ? 'quitada' : 'ativa'
 
-    const novasParcelas: Parcela[] = entradas.map((e) => ({
-      id: novoId(),
-      empresaId,
-      dividaId,
-      clienteId: divida.clienteId,
-      numero: e.numero,
-      valor: e.valor,
-      vencimento: e.vencimento,
-      status: 'aberta',
-      atualizadoEm: agora,
-      syncStatus: 'local',
-    }))
-    if (novasParcelas.length > 0) await db.parcelas.bulkAdd(novasParcelas)
+      await db.dividas.update(dividaId, {
+        descricao: dados.descricao?.trim() || undefined,
+        valorTotal,
+        numeroParcelas: totalParcelas,
+        diaVencimento: dados.diaVencimento,
+        recorrente: ehRecorrente,
+        status: novoStatus,
+        atualizadoEm: agora,
+        syncStatus: 'local',
+      })
 
-    const novoTotalCentavos =
-      reaisToCentavos(resumo.totalPago) + reaisToCentavos(dados.novoValorAberto)
-    const valorTotal = ehRecorrente
-      ? dados.novoValorAberto
-      : centavosToReais(novoTotalCentavos)
-    const totalParcelas = pagas.length + novasParcelas.length
-    const novoStatus = novasParcelas.length === 0 ? 'quitada' : 'ativa'
+      // Débito atômico na mesma transação local + registro auditável para sync na Lambda.
+      await db.empresas.update(empresaId, {
+        saldoCreditos: empresa.saldoCreditos - CUSTO_EDICAO_DIVIDA,
+        atualizadoEm: agora,
+        syncStatus: 'local',
+      })
 
-    await db.dividas.update(dividaId, {
-      descricao: dados.descricao?.trim() || undefined,
-      valorTotal,
-      numeroParcelas: totalParcelas,
-      diaVencimento: dados.diaVencimento,
-      recorrente: ehRecorrente,
-      status: novoStatus,
-      atualizadoEm: agora,
-      syncStatus: 'local',
-    })
-  })
+      const consumo: ConsumoCredito = {
+        id: novoId(),
+        empresaId,
+        creditos: CUSTO_EDICAO_DIVIDA,
+        motivo: 'edicao_divida',
+        referenciaId: dividaId,
+        criadoEm: agora,
+        syncStatus: 'local',
+      }
+      await db.consumos.add(consumo)
+    },
+  )
 
   agendarSync()
 }

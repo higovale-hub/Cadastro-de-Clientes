@@ -52,6 +52,18 @@ export async function autorizarUsuario(params: {
   const adapter = await getCloudAdapter()
   if (!adapter) throw new Error('Nuvem não disponível.')
 
+  // SEC-01: em produção (Amplify), delega à Lambda segura que valida papel
+  // admin_empresa, limite do plano e isolamento multi-tenant no servidor.
+  if (adapter.autorizarUsuarioSeguro) {
+    await adapter.autorizarUsuarioSeguro({
+      email,
+      nome: params.nome?.trim() || null,
+      papel: params.papel,
+      empresaId: params.empresaId,
+    })
+    return
+  }
+
   const existente = await adapter.buscarUsuarioPorEmail(email)
   if (existente) throw new Error('Este e-mail já está vinculado a uma empresa.')
 
@@ -81,5 +93,9 @@ export async function autorizarUsuario(params: {
 export async function removerUsuario(id: string): Promise<void> {
   const adapter = await getCloudAdapter()
   if (!adapter) throw new Error('Nuvem não disponível.')
+  if (adapter.removerUsuarioSeguro) {
+    await adapter.removerUsuarioSeguro(id)
+    return
+  }
   await adapter.removerUsuarioAutorizado(id)
 }

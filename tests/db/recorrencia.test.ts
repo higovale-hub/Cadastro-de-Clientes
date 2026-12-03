@@ -62,6 +62,7 @@ const { tabelas } = vi.hoisted(() => {
       dividas: new FakeTabela<Record<string, unknown> & { id: string }>(),
       parcelas: new FakeTabela<Record<string, unknown> & { id: string }>(),
       pagamentos: new FakeTabela<Record<string, unknown> & { id: string }>(),
+      consumos: new FakeTabela<Record<string, unknown> & { id: string }>(),
       delecoesPendentes: new FakeTabela<Record<string, unknown> & { id: string }>(),
     },
   }
@@ -101,7 +102,7 @@ describe('dívida com mensalidade recorrente (repositório)', () => {
       nome: 'Loja Teste',
       plano: 'essencial',
       statusAssinatura: 'ativa',
-      saldoCreditos: 0,
+      saldoCreditos: 10,
       criadoEm: '2026-01-01T00:00:00.000Z',
       atualizadoEm: '2026-01-01T00:00:00.000Z',
       syncStatus: 'sincronizado',
@@ -204,5 +205,15 @@ describe('dívida com mensalidade recorrente (repositório)', () => {
     expect(parcelas).toHaveLength(2)
     expect(parcelas[0]).toMatchObject({ numero: 1, valor: 80, status: 'paga' })
     expect(parcelas[1]).toMatchObject({ numero: 2, valor: 95, vencimento: '2026-06-20', status: 'aberta' })
+
+    // Alteração de dívida debita 1 token e registra consumo auditável
+    const empAtual = await tabelas.empresas.get('emp-1')
+    expect(empAtual?.saldoCreditos).toBe(9)
+    expect(tabelas.consumos.todos()).toHaveLength(1)
+    expect(tabelas.consumos.todos()[0]).toMatchObject({
+      motivo: 'edicao_divida',
+      referenciaId: divida.id,
+      creditos: 1,
+    })
   })
 })

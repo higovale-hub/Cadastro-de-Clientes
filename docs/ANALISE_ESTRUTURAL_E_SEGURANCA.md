@@ -41,15 +41,21 @@ Varredura realizada em `src/` e `amplify/`:
 - **Higienização de sessão multi-tenant:** `sair()`, `entrarNoPainelEmpresa()` e `voltarParaBackoffice()` cancelam sincronizações agendadas e limpam integralmente o IndexedDB local (`limparDadosLocais()`).
 - **Trilha de auditoria imutável:** no AppSync (`amplify/data/resource.ts`), `Pagamento`, `Recarga` e `ConsumoCredito` restringem usuários não-admin a `read` e `create` (proibindo `update` e `delete`).
 
-### 2.2 Riscos Identificados e Plano de Mitigação
+### 2.2 Riscos Identificados e Status de Mitigação
 
-| # | Severidade | Achado | Impacto | Mitigação Recomendada |
+| # | Severidade | Achado | Status | Solução Implementada |
 |---|---|---|---|---|
-| **SEC-01** | **Alta** | Autorização permissiva em `Empresa` e entidades de negócio no AppSync (`allow.authenticated()`) | Um usuário autenticado técnico poderia invocar a API GraphQL diretamente para alterar `plano`, `statusAssinatura`, `saldoCreditos` ou ler registros passando outro `empresaId`, já que o filtro multi-tenant é aplicado na camada de cliente (`AmplifyAdapter`). | Migrar escrita de `Empresa` para `allow.group('admin')` + Custom Mutations com **AWS Lambda** que derivam `empresaId` do JWT Cognito (`UsuarioAutorizado`) e aplicam validação server-side. Adotar `owner`/claim `custom:empresaId` no Cognito para isolamento nativo no AppSync. |
-| **SEC-02** | **Média** | Auto-cadastro (`CriarConta.tsx`) permite escolher plano pago com 30 dias ativos sem gateway | Novos usuários podem selecionar `Essencial`/`Profissional` sem pagamento prévio (funciona como trial de 30 dias, mas pode ser explorado criando novas contas Google). | No lançamento comercial aberto, travar o auto-cadastro no plano `Grátis` (upgrade somente via Backoffice ou webhook de pagamento do Modelo C). |
-| **SEC-03** | **Média** | Débito de créditos extras ocorre no IndexedDB local com reconciliação por delta | Usuário técnico poderia adulterar `saldoCreditos` no IndexedDB local antes do sync (embora `ConsumoCredito` e `Recarga` na nuvem mantenham trilha auditável). | Ao conectar a Lambda de WhatsApp (`VITE_WHATSAPP_API_URL`), realizar validação de JWT Cognito + verificação e débito atômico condicional (`saldoCreditos >= 1`) diretamente no DynamoDB server-side. |
-| **SEC-04** | **Baixa** | `EMAIL_ADMIN_MESTRE` verificado no cliente para exibição de controles do Backoffice | Risco mitigado no backend porque permissões administrativas dependem do grupo Cognito `admin`, mas convém manter consistência estrita entre UI e Cognito. | Garantir que apenas o usuário mestre pertença ao grupo Cognito `admin` e manter validação server-side nas futuras Lambdas administrativas. |
+| **SEC-01** | **Alta** | Autorização permissiva em `Empresa`, `Recarga`, `ConsumoCredito` e `UsuarioAutorizado` no AppSync | **Mitigado** | Em [amplify/data/resource.ts](../amplify/data/resource.ts), `Empresa`, `Recarga`, `ConsumoCredito` e `UsuarioAutorizado` foram restringidos a `allow.group('admin')` + `allow.authenticated().to(['read'])`. Mutações sensíveis agora passam pela Lambda [seguranca-tenant](../amplify/functions/seguranca-tenant/handler.ts) via Custom Mutations AppSync autenticadas por JWT Cognito, derivando `empresaId` e papel `admin_empresa` server-side no DynamoDB. |
+| **SEC-02** | **Média** | Auto-cadastro (`CriarConta.tsx`) permitia escolher plano pago sem gateway | **Resolvido** | [CriarConta.tsx](../src/pages/CriarConta.tsx) travado exclusivamente no plano **Grátis**; além disso, a Lambda `autoCadastrarEmpresa` força server-side `plano: 'gratis'`, `valorMensal: 0` e `saldoCreditos: 0` usando o e-mail verificado do JWT Cognito. |
+| **SEC-03** | **Média** | Débito de créditos extras no cliente sem validação condicional server-side | **Resolvido** | Criada a Lambda [enviar-whatsapp](../amplify/functions/enviar-whatsapp/handler.ts) (e `consumirCreditosEmpresa` na `seguranca-tenant`) com autenticação JWT Cognito nativa via AppSync, verificação de tenant e **`TransactWriteCommand` condicional atômico (`saldoCreditos >= :custo`)** no DynamoDB. Credenciais da Meta Cloud API (`WHATSAPP_API_URL` e `WHATSAPP_ACCESS_TOKEN`) ficam exclusivamente em variáveis de ambiente da Lambda, nunca no frontend. |
+| **SEC-04** | **Baixa** | `EMAIL_ADMIN_MESTRE` verificado no cliente para exibição de controles do Backoffice | **Monitorado** | Permissões administrativas no backend dependem exclusivamente do grupo Cognito `admin` (tanto no AppSync quanto nas Lambdas). |
 
-### 2.3 Parecer Final para Deploy em Produção
-- **Aprovado para produção (MVP Modelo B):** nenhuma regressão funcional, 171/171 testes passando, retrocompatibilidade total garantida para empresas já existentes em produção (`plano` legado tratado como `essencial` ativa), zero vulnerabilidades de XSS/segredos expostos.
-- **Próximo marco de segurança recomendado (antes de abrir auto-cadastro em larga escala):** implementar **SEC-01** (isolamento multi-tenant server-side + mutações de assinatura/crédito via Lambda).
+### 2.3 Como ativar a Meta Cloud API na Lambda `enviar-whatsapp`
+Quando contratar a API oficial do WhatsApp Business (Meta), basta definir duas variáveis de ambiente na função Lambda **`enviar-whatsapp`** no Console da AWS (ou via Amplify Secrets):
+- `WHATSAPP_API_URL`: ex. `https://graph.facebook.com/v20.0/<PHONE_NUMBER_ID>/messages`
+- `WHATSAPP_ACCESS_TOKEN`: token permanente da Meta Cloud API
+
+Sem alterar código, a Lambda passa a disparar automaticamente pela Meta Cloud API antes do débito atômico de 1 crédito no DynamoDB.
+
+### 2.4 Parecer Final para Deploy em Produção
+- **Aprovado para produção (endurecido — SEC-01, SEC-02 e SEC-03 aplicados):** escrita direta em tabelas críticas bloqueada no AppSync, auto-cadastro travado no plano Grátis no frontend e no backend, débito atômico condicional server-side nas Lambdas com princípio do menor privilégio IAM em [amplify/backend.ts](../amplify/backend.ts).

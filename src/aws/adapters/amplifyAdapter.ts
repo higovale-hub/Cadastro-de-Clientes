@@ -404,4 +404,111 @@ export class AmplifyAdapter implements CloudAdapter {
       throw new Error(extrairMensagemErro(res.errors, 'Falha ao remover usuário'))
     }
   }
+
+  // ---- Custom Mutations Seguras (AWS Lambda — SEC-01, SEC-02, SEC-03) ----
+  async autoCadastrarEmpresa(params: {
+    nomeEmpresa: string
+    documento?: string | null
+    nomeAdmin?: string | null
+  }): Promise<{ empresaId: string; plano: string; saldoCreditos: number }> {
+    const client = getDataClient()
+    const res = await client.mutations.autoCadastrarEmpresa({
+      nomeEmpresa: params.nomeEmpresa,
+      documento: params.documento ?? undefined,
+      nomeAdmin: params.nomeAdmin ?? undefined,
+    })
+    if (temErros(res.errors) || !res.data) {
+      throw new Error(extrairMensagemErro(res.errors, 'Falha ao criar conta da empresa'))
+    }
+    return {
+      empresaId: res.data.empresaId,
+      plano: res.data.plano,
+      saldoCreditos: res.data.saldoCreditos,
+    }
+  }
+
+  async consumirCreditosSeguro(params: {
+    consumoId: string
+    creditos: number
+    motivo: string
+    referenciaId?: string | null
+    empresaId?: string | null
+  }): Promise<{ ok: boolean; consumoId: string; novoSaldo: number }> {
+    const client = getDataClient()
+    const res = await client.mutations.consumirCreditosEmpresa({
+      consumoId: params.consumoId,
+      creditos: params.creditos,
+      motivo: params.motivo,
+      referenciaId: params.referenciaId ?? undefined,
+      empresaId: params.empresaId ?? undefined,
+    })
+    if (temErros(res.errors) || !res.data) {
+      throw new Error(extrairMensagemErro(res.errors, 'Falha ao debitar créditos'))
+    }
+    return {
+      ok: res.data.ok,
+      consumoId: res.data.consumoId,
+      novoSaldo: res.data.novoSaldo,
+    }
+  }
+
+  async autorizarUsuarioSeguro(params: {
+    email: string
+    nome?: string | null
+    papel: 'admin_empresa' | 'operador'
+    empresaId?: string | null
+  }): Promise<{ id: string; empresaId: string; email: string; papel: string }> {
+    const client = getDataClient()
+    const res = await client.mutations.autorizarUsuarioEmpresa({
+      email: params.email,
+      nome: params.nome ?? undefined,
+      papel: params.papel,
+      empresaId: params.empresaId ?? undefined,
+    })
+    if (temErros(res.errors) || !res.data) {
+      throw new Error(extrairMensagemErro(res.errors, 'Falha ao autorizar usuário'))
+    }
+    return {
+      id: res.data.id,
+      empresaId: res.data.empresaId,
+      email: res.data.email,
+      papel: res.data.papel,
+    }
+  }
+
+  async removerUsuarioSeguro(usuarioId: string): Promise<{ ok: boolean; id: string }> {
+    const client = getDataClient()
+    const res = await client.mutations.removerUsuarioEmpresa({ usuarioId })
+    if (temErros(res.errors) || !res.data) {
+      throw new Error(extrairMensagemErro(res.errors, 'Falha ao remover usuário'))
+    }
+    return { ok: res.data.ok, id: res.data.id }
+  }
+
+  async enviarLembreteWhatsappSeguro(params: {
+    parcelaId: string
+    empresaId?: string | null
+  }): Promise<{
+    modo: 'api' | 'assistido'
+    enviadoEm: string
+    novoSaldo: number
+    mensagem: string
+    linkWhatsapp: string | null
+  }> {
+    const client = getDataClient()
+    const res = await client.mutations.enviarLembreteWhatsapp({
+      parcelaId: params.parcelaId,
+      empresaId: params.empresaId ?? undefined,
+    })
+    if (temErros(res.errors) || !res.data) {
+      throw new Error(extrairMensagemErro(res.errors, 'Falha ao enviar lembrete WhatsApp'))
+    }
+    return {
+      modo: res.data.modo === 'api' ? 'api' : 'assistido',
+      enviadoEm: res.data.enviadoEm,
+      novoSaldo: res.data.novoSaldo,
+      mensagem: res.data.mensagem,
+      linkWhatsapp: res.data.linkWhatsapp ?? null,
+    }
+  }
 }

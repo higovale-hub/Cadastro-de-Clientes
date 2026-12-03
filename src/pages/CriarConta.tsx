@@ -1,26 +1,26 @@
 import { useState } from 'react'
-import { criarEmpresaComRecarga } from '../aws/empresas'
+import { autoCadastrarEmpresaPropria } from '../aws/empresas'
 import { formatBRL } from '../domain/money'
 import { mascararDocumento, rotuloTipoDocumento } from '../domain/mascaras'
-import { LISTA_PLANOS, PLANOS, type PlanoEmpresa } from '../domain/planos'
+import { LISTA_PLANOS, PLANOS } from '../domain/planos'
 import { validarDocumento } from '../domain/validacoes'
 import { useAuth } from '../aws/auth'
 import { Icone } from '../components/Icones'
 import { LogoMarca } from '../components/LogoMarca'
 
-// Criação de empresa pelo usuário já autenticado (Opção C).
-// O usuário logou com Google mas ainda não pertence a nenhuma empresa
-// (situacao 'sem_empresa'); aqui ele cria a sua e escolhe o plano inicial.
+// Criação de empresa pelo usuário já autenticado (auto-cadastro).
+// Por segurança (SEC-02), toda conta criada por auto-cadastro inicia
+// exclusivamente no plano Grátis (upgrades são feitos via Backoffice ou gateway).
 export function CriarConta() {
   const { email, reavaliar, sair } = useAuth()
   const [nomeEmpresa, setNomeEmpresa] = useState('')
   const [documento, setDocumento] = useState('')
   const [nomeAdmin, setNomeAdmin] = useState('')
-  const [plano, setPlano] = useState<PlanoEmpresa>('gratis')
   const [erro, setErro] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
 
-  const planoSelecionado = PLANOS[plano]
+  const planoInicial = PLANOS.gratis
+  const planosUpgrade = LISTA_PLANOS.filter((p) => p.id !== 'gratis')
 
   function validar(): string | null {
     if (!nomeEmpresa.trim()) return 'Informe o nome da empresa.'
@@ -38,13 +38,11 @@ export function CriarConta() {
     setErro(null)
     setSalvando(true)
     try {
-      await criarEmpresaComRecarga({
+      await autoCadastrarEmpresaPropria({
         nomeEmpresa,
         documento,
-        emailAdmin: email!, // e-mail do usuário logado
+        emailAdmin: email!,
         nomeAdmin,
-        plano,
-        pacote: null,
       })
       // Reavalia o acesso: agora o e-mail pertence a uma empresa, então o
       // usuário passa a 'autorizado' e entra no app.
@@ -71,8 +69,8 @@ export function CriarConta() {
         <div className="card card-aviso card-aviso-info">
           <Icone nome="usuario" size={18} />
           <div>
-            Bem-vindo! Seu login foi <strong>{email}</strong>. Para começar, cadastre sua empresa e
-            escolha seu plano.
+            Bem-vindo! Seu login foi <strong>{email}</strong>. Cadastre sua empresa para começar
+            gratuitamente no plano <strong>{planoInicial.nome}</strong>.
           </div>
         </div>
 
@@ -119,35 +117,22 @@ export function CriarConta() {
         </div>
 
         <div className="card">
-          <div className="secao-titulo secao-titulo-topo">Escolha seu plano</div>
-          <div className="prevstandalone espaco-base-md">
-            Cadastros de clientes e dívidas são cobertos pelo plano mensal (créditos extras são
-            usados apenas em serviços opcionais como lembretes via WhatsApp).
+          <div className="secao-titulo secao-titulo-topo">Plano inicial</div>
+          <div className="pacote-lista espaco-base-md">
+            <div className="pacote-opcao pacote-opcao-ativo">
+              <span className="pacote-opcao-info">
+                <strong>{planoInicial.nome}</strong>
+                <div className="detalhe">{planoInicial.descricao}</div>
+              </span>
+              <span className="pacote-opcao-preco">Grátis</span>
+            </div>
           </div>
-          <div className="pacote-lista">
-            {LISTA_PLANOS.map((pl) => {
-              const ativo = plano === pl.id
-              return (
-                <label
-                  key={pl.id}
-                  className={`pacote-opcao${ativo ? ' pacote-opcao-ativo' : ''}`}
-                >
-                  <input
-                    type="radio"
-                    name="plano"
-                    checked={ativo}
-                    onChange={() => setPlano(pl.id)}
-                  />
-                  <span className="pacote-opcao-info">
-                    <strong>{pl.nome}</strong>
-                    <div className="detalhe">{pl.descricao}</div>
-                  </span>
-                  <span className="pacote-opcao-preco">
-                    {pl.valorMensal === 0 ? 'Grátis' : `${formatBRL(pl.valorMensal)}/mês`}
-                  </span>
-                </label>
-              )
-            })}
+          <div className="prevstandalone">
+            Precisa de mais clientes, equipe maior ou cadastro em lote? Após criar sua conta,
+            solicite o upgrade para{' '}
+            {planosUpgrade
+              .map((p) => `${p.nome} (${formatBRL(p.valorMensal)}/mês)`)
+              .join(' ou ')}.
           </div>
         </div>
 
@@ -158,7 +143,7 @@ export function CriarConta() {
         )}
 
         <button className="btn btn-primario btn-bloco" onClick={criar} disabled={salvando}>
-          {salvando ? 'Criando...' : `Criar conta no plano ${planoSelecionado.nome}`}
+          {salvando ? 'Criando...' : 'Criar conta gratuita'}
         </button>
       </div>
     </>

@@ -125,13 +125,25 @@ quem estiver autorizado (o mestre + os e-mails que o admin cadastrar na tela
 
 ---
 
-## Produção (opcional, depois)
+## Produção e Lambdas Seguras (Amplify Gen 2)
 
-Para publicar, use o Amplify Hosting (conecte o repositório) ou rode:
+Para publicar, conecte o repositório no **Amplify Hosting** (usando `amplify.yml`) ou rode:
 
 ```bash
 npm run amplify:deploy   # ampx pipeline-deploy --branch main
 ```
 
-Ajuste `callbackUrls`/`logoutUrls` em `amplify/auth/resource.ts` para incluir o
-domínio de produção e registre esse domínio também no Google (Passo 1).
+O deploy do backend (`amplify/backend.ts`) provisiona automaticamente:
+- **Amazon Cognito** (Google OAuth + grupo `admin`).
+- **AWS AppSync + Amazon DynamoDB** com GSIs e autorização endurecida (`Empresa`, `Recarga`, `ConsumoCredito` e `UsuarioAutorizado` são somente leitura para usuários comuns).
+- **Lambda `seguranca-tenant`** (`amplify/functions/seguranca-tenant/`): executa as Custom Mutations `autoCadastrarEmpresa` (travada no plano Grátis), `consumirCreditosEmpresa` (débito condicional atômico), `autorizarUsuarioEmpresa` e `removerUsuarioEmpresa`.
+- **Lambda `enviar-whatsapp`** (`amplify/functions/enviar-whatsapp/`): executa a Custom Mutation `enviarLembreteWhatsapp` validando JWT Cognito, isolamento multi-tenant e executando débito condicional atômico (`saldoCreditos >= 1`) no DynamoDB.
+
+### Configurando a Meta Cloud API na Lambda `enviar-whatsapp` (opcional)
+
+Sem variáveis extras, a Lambda opera em **modo assistido** (valida tenant, faz o débito atômico no DynamoDB e devolve o link `wa.me` pronto). Quando contratar a API oficial do WhatsApp Business (Meta), configure estas duas variáveis de ambiente diretamente na função Lambda **`enviar-whatsapp`** no Console da AWS (nunca no frontend):
+
+- `WHATSAPP_API_URL` — ex.: `https://graph.facebook.com/v20.0/<PHONE_NUMBER_ID>/messages`
+- `WHATSAPP_ACCESS_TOKEN` — token de acesso permanente da Meta Cloud API
+
+Ajuste `callbackUrls`/`logoutUrls` em `amplify/auth/resource.ts` para incluir o domínio de produção e registre esse domínio também no Google (Passo 1).
