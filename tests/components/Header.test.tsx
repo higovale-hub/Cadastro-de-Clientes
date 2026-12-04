@@ -131,4 +131,31 @@ describe('Header', () => {
 
     expect(screen.queryByRole('button', { name: /Voltar ao Backoffice/i })).not.toBeInTheDocument()
   })
+
+  it('exibe atalho de Relatórios para usuários da empresa e oculta quando já está em /relatorios ou no Backoffice', () => {
+    mockSituacao = 'autorizado'
+    const first = render(
+      <MemoryRouter initialEntries={['/']}>
+        <Header titulo="Controle de Clientes" />
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole('button', { name: 'Relatórios' })).toBeInTheDocument()
+    first.unmount()
+
+    const second = render(
+      <MemoryRouter initialEntries={['/relatorios']}>
+        <Header titulo="Relatórios" mostrarVoltar />
+      </MemoryRouter>,
+    )
+    expect(screen.queryByRole('button', { name: 'Relatórios' })).not.toBeInTheDocument()
+    second.unmount()
+
+    mockSituacao = 'super_admin'
+    render(
+      <MemoryRouter initialEntries={['/backoffice']}>
+        <Header titulo="Backoffice" />
+      </MemoryRouter>,
+    )
+    expect(screen.queryByRole('button', { name: 'Relatórios' })).not.toBeInTheDocument()
+  })
 })

@@ -8,6 +8,7 @@ O arquivo de entrada `src/styles.css` importa os módulos em ordem determinísti
 2. **`src/styles/base.css`** — reset básico, tipografia do sistema, alinhamento de `.icone-svg` e utilitário `.mobile-only`.
 3. **`src/styles/layout.css`** — cabeçalho responsivo (`.app-header`), container principal (`.container`, `max-width: 720px`), grid de menu, cabeçalhos de cards (`.card-cabecalho`, `.resumo-metricas`, `.acoes-topo`) e linhas com ícone (`.detalhe-linha`, `.item-linha-icone`).
 4. **`src/styles/componentes.css`** — cards e avisos (`.card-aviso-sucesso`, `.card-aviso-erro`, `.card-aviso-info`), formulários, botões (`.btn`, variantes e `.btn-compacto`), badges, listas, parcelas, modais, toast, indicadores de status/saldo e popovers.
+5. **`src/styles/relatorios.css`** — abas, cards de KPI, faixas de aging com `<progress>`, tabelas responsivas e folha `@media print` dedicada ao Extrato Individual do Cliente.
 
 ## Tokens principais (`tokens.css`)
 
@@ -37,4 +38,4 @@ Todos os controles de interface utilizam `<Icone nome="..." />` em vez de emojis
 - **Acessibilidade:**
   - Sem `label` → `aria-hidden="true"` (ícone decorativo ao lado de texto).
   - Com `label` → `role="img"` e `aria-label={label}` (ícone informativo isolado).
-- **Ícones disponíveis:** `adicionar`, `buscar`, `lista`, `usuarios`, `usuario`, `editar`, `telefone`, `whatsapp`, `mensagem`, `documento`, `endereco`, `credito`, `cadeado`, `relatorio`, `download`, `alerta`, `sucesso`, `voltar`, `avancar`, `entrar`, `upload`, `planilha`.
+- **Ícones disponíveis:** `adicionar`, `buscar`, `lista`, `usuarios`, `usuario`, `editar`, `telefone`, `whatsapp`, `mensagem`, `documento`, `endereco`, `credito`, `cadeado`, `relatorio`, `download`, `alerta`, `sucesso`, `voltar`, `avancar`, `entrar`, `upload`, `planilha`, `sino`, `imprimir`, `calendario`.

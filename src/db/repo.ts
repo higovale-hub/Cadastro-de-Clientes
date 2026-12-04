@@ -23,6 +23,7 @@ import {
 import { reaisToCentavos, centavosToReais } from '../domain/money'
 import { todayISO } from '../domain/dates'
 import { listarVencimentosDoDia, type VencimentoDoDia } from '../domain/notificacoes'
+import type { BaseDadosRelatorios } from '../domain/relatorios'
 import { CUSTO_EDICAO_DIVIDA } from '../domain/creditos'
 import {
   avaliarStatusAssinatura,
@@ -699,4 +700,22 @@ export async function listarConsumosLocaisEmpresa(): Promise<ConsumoCredito[]> {
   const empresaId = obterEmpresaAtivaId()
   if (!empresaId) return []
   return db.consumos.where('empresaId').equals(empresaId).toArray()
+}
+
+// ---------- Base consolidada de relatórios (somente leitura, offline-first) ----------
+
+export async function carregarBaseRelatorios(): Promise<BaseDadosRelatorios> {
+  const empresaId = obterEmpresaAtivaId()
+  if (!empresaId) {
+    return { clientes: [], dividas: [], parcelas: [], pagamentos: [] }
+  }
+
+  const [clientes, dividas, parcelas, pagamentos] = await Promise.all([
+    db.clientes.where('empresaId').equals(empresaId).toArray(),
+    db.dividas.where('empresaId').equals(empresaId).toArray(),
+    db.parcelas.where('empresaId').equals(empresaId).toArray(),
+    db.pagamentos.where('empresaId').equals(empresaId).toArray(),
+  ])
+
+  return { clientes, dividas, parcelas, pagamentos }
 }

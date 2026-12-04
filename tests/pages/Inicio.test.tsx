@@ -39,7 +39,7 @@ describe('Inicio', () => {
     mockVencimentosHoje = []
   })
 
-  it('exibe as 4 opções padrão para operador (incluindo Cadastro em lote, sem gestão de usuários)', () => {
+  it('exibe as 5 opções padrão para operador (incluindo Cadastro em lote e Relatórios, sem gestão de usuários)', () => {
     render(
       <MemoryRouter>
         <Inicio />
@@ -50,6 +50,7 @@ describe('Inicio', () => {
     expect(screen.getByText('Cadastro em lote')).toBeInTheDocument()
     expect(screen.getByText('Buscar cliente')).toBeInTheDocument()
     expect(screen.getByText('Ver lista de clientes')).toBeInTheDocument()
+    expect(screen.getByText('Inadimplência, previsão, caixa e extratos')).toBeInTheDocument()
     expect(screen.queryByText('Usuários da empresa')).not.toBeInTheDocument()
   })
 

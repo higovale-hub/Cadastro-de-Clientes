@@ -71,6 +71,12 @@ export function Inicio() {
       sub: 'Dívidas vencidas e a vencer',
       rota: '/clientes',
     },
+    {
+      icone: 'relatorio',
+      titulo: 'Relatórios',
+      sub: 'Inadimplência, previsão, caixa e extratos',
+      rota: '/relatorios',
+    },
     // Usuários da empresa: só para o admin da empresa.
     ...(ehAdminEmpresa
       ? [

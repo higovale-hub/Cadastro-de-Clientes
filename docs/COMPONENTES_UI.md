@@ -67,7 +67,7 @@ Sistema de notificações para o **dia de vencimento das dívidas**:
 
 ### `Header` (`src/components/Header.tsx`)
 
-Barra fixa superior dividida em `.header-esquerda` (botão voltar ou `LogoMarca` + título) e `.header-acoes` (`SinoNotificacoes`, `SeloSaldo`, `StatusSync`/`StatusConexao` e sair):
+Barra fixa superior dividida em `.header-esquerda` (botão voltar ou `LogoMarca` + título) e `.header-acoes` (atalho `Relatórios`, `SinoNotificacoes`, `SeloSaldo`, `StatusSync`/`StatusConexao` e sair):
 
 - O `<h1>` possui `min-width: 0` com truncamento por reticências (`text-overflow: ellipsis`) e atributo `title` com o texto completo.
 - Em telas `<= 480px`: o botão voltar compacta para apenas a seta (`←`), e o selo de status compacta para o indicador colorido, mantendo o popover completo acessível ao toque e evitando scroll horizontal.

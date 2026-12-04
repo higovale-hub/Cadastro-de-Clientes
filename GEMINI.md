@@ -13,7 +13,7 @@ Este arquivo centraliza toda a documentação técnica, regras de negócio, arqu
   - **Banco Local (Offline-first):** Dexie 4 (IndexedDB, banco `controle-de-clientes`, versão 4).
   - **Backend / Nuvem:** AWS Amplify Gen 2 (`@aws-amplify/backend` 1.25.1) — Amazon Cognito (Google OAuth + grupo `admin`), AWS AppSync (GraphQL), Amazon DynamoDB (com GSIs) e AWS Lambda (Node 20).
   - **Planilhas:** `xlsx` (carregado sob demanda em *lazy chunk*).
-  - **Testes:** Vitest 2 + jsdom + Testing Library (41 arquivos / 190 testes).
+  - **Testes:** Vitest 2 + jsdom + Testing Library (46 arquivos / 207 testes).
 - **Produção:**
   - **URL:** https://main.dk39pmle9opre.amplifyapp.com/
   - **AWS Amplify App ID:** `dk39pmle9opre` | **Branch:** `main` | **Região:** `us-east-1`
@@ -47,6 +47,8 @@ src/
     creditos.ts                     # Extrato consolidado e rótulos de recargas/consumos extras
     lembreteWhatsapp.ts             # Telefone E.164 BR, template de cobrança, anti-duplicidade diária, selo
     notificacoes.ts                 # Detecção de vencimentos do dia e resumo de notificações
+    relatorios.ts                   # Motor puro dos 6 relatórios (Aging, Previsão, Caixa, Extrato, MRR, Ranking)
+    exportacaoRelatorios.ts         # Exportação .xlsx (lazy chunk) e .csv (UTF-8 BOM ;)
     lote.ts / planilha.ts           # Parse/validação de planilhas (.xlsx/.xls/.ods/.csv) e modelos
     contato.ts                      # Links tel:, wa.me e sms:
   db/
@@ -73,13 +75,13 @@ src/
   components/                       # Header, LogoMarca, Icones, PopoverInfo, SinoNotificacoes, SeloSaldo,
                                     # StatusSync, StatusConexao, BannerAssinatura, MonitorNotificacoesVencimento,
                                     # ModalConfirmacao, ModalRecarga, ModalAssinatura, FormularioCliente,
-                                    # FormularioDivida, GuardaAcesso, Toast
+                                    # FormularioDivida, GuardaAcesso, Toast, relatorios/*
   pages/                            # Inicio, NovoCliente, EditarCliente, CadastroLote, BuscarCliente,
                                     # ListaClientes, PaginaCliente, NovaDivida, EditarDivida, ExtratoCreditos,
-                                    # UsuariosEmpresa, CriarConta, Backoffice, NovaEmpresaBackoffice,
+                                    # Relatorios, UsuariosEmpresa, CriarConta, Backoffice, NovaEmpresaBackoffice,
                                     # RelatorioBackoffice, Login, AcessoNegado
-  styles/                           # tokens.css, base.css, layout.css, componentes.css
-tests/                              # 41 suítes / 190 testes (domínio, db, aws, Lambdas, components, pages)
+  styles/                           # tokens.css, base.css, layout.css, componentes.css, relatorios.css
+tests/                              # 46 suítes / 207 testes (domínio, db, aws, Lambdas, components, pages)
 docs/                               # Documentação detalhada por tópico
 ```
 
@@ -121,7 +123,12 @@ docs/                               # Documentação detalhada por tópico
 - **Notificações do dia:** `listarVencimentosHoje()` alimenta o `SinoNotificacoes` (no `Header`), o banner no `Inicio`, o selo **Vence hoje** (`ListaClientes` / `PaginaCliente`) e o `MonitorNotificacoesVencimento` (notificação nativa via `ServiceWorkerRegistration.showNotification` com deduplicação diária por empresa em `localStorage` e clique tratado em `public/sw-notifications.js`).
 - **Lembrete WhatsApp (1 crédito extra):** botão **Cobrar** nas parcelas abertas da `PaginaCliente` com prévia no `ModalConfirmacao`. Valida telefone BR E.164, duplicidade diária (`Parcela.ultimoLembreteEm`) e saldo; debita **somente após confirmação do envio** e exibe o selo `Lembrete enviado em DD/MM às HH:mm`.
 
-### 3.5 Backoffice e Troca de Painel (Exclusivo Super-Admin)
+### 3.5 Central de Relatórios (`/relatorios`, `docs/RELATORIOS.md`)
+- Liberada para **todos os planos** (inclusive com assinatura `suspensa` em modo somente leitura) e **100% offline** sobre o Dexie local (`carregarBaseRelatorios()`), isolada por `empresaId`.
+- Acessível pelo `Header` (atalho `Relatórios`), tela `Inicio` e, no caso do Extrato Individual, também por botão **Extrato / PDF** direto na `PaginaCliente` (`/relatorios?aba=extrato&clienteId=<id>`).
+- 6 relatórios com exportação `.xlsx` (lazy chunk `xlsx`) e `.csv` (UTF-8 BOM `;`): **Inadimplência (Aging `1–15d`, `16–30d`, `31–60d`, `+60d`)**, **Previsão de Recebimentos** (`7/15/30/90d` ou personalizado, separando parceladas e recorrentes), **Caixa do Período** (`Hoje`, `Mês atual`, `Mês anterior`, `Últimos 30 dias` com baixa no prazo vs atraso), **Extrato Individual do Cliente** (com `@media print` para PDF limpo), **Receita Recorrente (MRR do Cliente)** e **Ranking de Clientes** (`Bom Pagador`, `Atenção`, `Risco` com filtro e ordenação dinâmica).
+
+### 3.6 Backoffice e Troca de Painel (Exclusivo Super-Admin)
 - Apenas `higovale@gmail.com` (`EMAIL_ADMIN_MESTRE`) + grupo Cognito `admin` acessa o Backoffice (`/backoffice`).
 - Exibe **MRR estimado**, total de empresas, clientes e créditos extras; permite criar empresa com plano/validade, renovar assinatura (`+30 dias` / `+12 meses`), editar plano/status (`ModalAssinatura`), recarregar créditos (`ModalRecarga`), gerar relatório CSV (`/backoffice/relatorio`) e **entrar no painel de qualquer empresa** (`entrarNoPainelEmpresa`) com faixa exclusiva de retorno (`voltarParaBackoffice`).
 
@@ -185,7 +192,7 @@ Ambas agrupadas em `resourceGroupName: 'data'` (evita dependência circular no C
 
 ```bash
 npm run dev                               # app em http://localhost:5173
-npm test                                  # 41 suítes / 190 testes (Vitest)
+npm test                                  # 46 suítes / 207 testes (Vitest)
 npm run lint                              # tsc --noEmit (frontend)
 npx tsc -p amplify/tsconfig.json --noEmit # validação TypeScript do backend + Lambdas
 npm run build                             # tsc -b && vite build (gera dist/ + PWA)
@@ -211,4 +218,5 @@ aws amplify list-jobs --app-id dk39pmle9opre --branch-name main --region us-east
 - [docs/COMPONENTES_UI.md](docs/COMPONENTES_UI.md) — Catálogo de modais, popovers, notificações e formulários
 - [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) — Paleta verde-esmeralda, tipografia e padrões visuais
 - [docs/CADASTRO_EM_LOTE.md](docs/CADASTRO_EM_LOTE.md) — Especificação completa de planilhas e erros de importação
+- [docs/RELATORIOS.md](docs/RELATORIOS.md) — Central de Relatórios financeiros, de carteira, exportação e impressão PDF
 - [docs/TESTES_FRONTEND.md](docs/TESTES_FRONTEND.md) — Convenções e estrutura da suíte de testes

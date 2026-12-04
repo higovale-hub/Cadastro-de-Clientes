@@ -55,3 +55,24 @@ export function formatBR(iso: string): string {
   const { year, month1, day } = parseISODate(iso)
   return `${pad2(day)}/${pad2(month1)}/${year}`
 }
+
+// Diferença em dias inteiros entre duas datas YYYY-MM-DD (fim - inicio).
+export function diffDaysISO(inicioISO: string, fimISO: string): number {
+  const a = parseISODate(inicioISO)
+  const b = parseISODate(fimISO)
+  const utcA = Date.UTC(a.year, a.month1 - 1, a.day)
+  const utcB = Date.UTC(b.year, b.month1 - 1, b.day)
+  return Math.floor((utcB - utcA) / (1000 * 60 * 60 * 24))
+}
+
+// Converte uma string YYYY-MM-DD ou ISO timestamp completo para YYYY-MM-DD no fuso local,
+// mantendo consistência com todayISO().
+export function isoTimestampToDate(iso: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso
+  const d = new Date(iso)
+  if (!Number.isNaN(d.getTime())) {
+    return toISODate(d.getFullYear(), d.getMonth() + 1, d.getDate())
+  }
+  const match = iso.match(/^(\d{4}-\d{2}-\d{2})/)
+  return match ? match[1] : iso
+}

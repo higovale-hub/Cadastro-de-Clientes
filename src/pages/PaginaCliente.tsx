@@ -78,13 +78,24 @@ export function PaginaCliente() {
         <div className="card">
           <div className="card-cabecalho">
             <div className="nome-destaque card-cabecalho-principal">{cliente.nomeCompleto}</div>
-            <button
-              className="btn btn-secundario btn-compacto"
-              onClick={() => navigate(`/clientes/${cliente.id}/editar`)}
-            >
-              <Icone nome="editar" size={16} />
-              Editar
-            </button>
+            <div className="acoes-cabecalho-cliente">
+              <button
+                type="button"
+                className="btn btn-secundario btn-compacto"
+                onClick={() => navigate(`/relatorios?aba=extrato&clienteId=${cliente.id}`)}
+              >
+                <Icone nome="relatorio" size={16} />
+                Extrato / PDF
+              </button>
+              <button
+                type="button"
+                className="btn btn-secundario btn-compacto"
+                onClick={() => navigate(`/clientes/${cliente.id}/editar`)}
+              >
+                <Icone nome="editar" size={16} />
+                Editar
+              </button>
+            </div>
           </div>
           <div className="detalhe-linha espaco-topo-sm">
             <Icone nome="telefone" size={15} />

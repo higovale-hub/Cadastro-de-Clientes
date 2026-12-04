@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { StatusConexao } from './StatusConexao'
 import { StatusSync } from './StatusSync'
 import { SeloSaldo } from './SeloSaldo'
@@ -18,10 +18,13 @@ export interface HeaderProps {
 
 export function Header({ titulo, mostrarVoltar }: HeaderProps) {
   const navigate = useNavigate()
+  const location = useLocation()
   const { situacao, sair, ehSuperAdmin, empresaSimulada, voltarParaBackoffice } = useAuth()
   const [voltandoBackoffice, setVoltandoBackoffice] = useState(false)
 
   const mostrarBarraBackoffice = Boolean(ehSuperAdmin && empresaSimulada && situacao === 'autorizado')
+  const mostrarAtalhoRelatorios =
+    (situacao === 'autorizado' || situacao === 'offline') && location.pathname !== '/relatorios'
 
   async function irParaBackoffice() {
     if (voltandoBackoffice) return
@@ -55,6 +58,18 @@ export function Header({ titulo, mostrarVoltar }: HeaderProps) {
         </div>
 
         <div className="header-acoes">
+          {mostrarAtalhoRelatorios && (
+            <button
+              type="button"
+              className="voltar"
+              onClick={() => navigate('/relatorios')}
+              aria-label="Relatórios"
+              title="Central de Relatórios"
+            >
+              <Icone nome="relatorio" size={16} />
+              <span className="voltar-texto">Relatórios</span>
+            </button>
+          )}
           {/* Alertas de vencimento do dia para usuários de empresa. */}
           <SinoNotificacoes />
           {/* Saldo de créditos (discreto) para usuários de empresa. */}

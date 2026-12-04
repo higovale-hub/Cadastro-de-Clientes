@@ -13,7 +13,7 @@ Este projeto usa **Vitest** com dois ambientes configurados em `vitest.config.ts
 ## Como rodar
 
 ```bash
-npm test                                  # executa toda a suíte (40 arquivos / 180 testes)
+npm test                                  # executa toda a suíte (46 arquivos / 207 testes)
 npm run test:watch                        # modo interativo durante o desenvolvimento
 npm run lint                              # tsc --noEmit (frontend)
 npx tsc -p amplify/tsconfig.json --noEmit # validação de tipos do backend e Lambdas Amplify
